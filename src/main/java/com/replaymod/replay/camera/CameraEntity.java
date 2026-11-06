@@ -76,6 +76,7 @@ public class CameraEntity extends EntityClientPlayerMP {
      * The entity whose hand was the last one rendered.
      */
     private Entity lastHandRendered = null;
+    private long lastHandRevision=Long.MIN_VALUE;
 
     /**
      * The hashCode and equals methods of Entity are not stable.
@@ -154,13 +155,13 @@ public class CameraEntity extends EntityClientPlayerMP {
      */
     public void setCameraPosRot(Entity to) {
         if (to == this) return;
-        float yOffset = 1.62f; // Magic value (eye height) from EntityRenderer#orientCamera
+        float yOffset = 1.62f-to.yOffset; // Eye position used by 1.7.10 EntityRenderer#orientCamera.
         this.prevPosX = to.prevPosX;
         this.prevPosY = to.prevPosY + yOffset;
         this.prevPosZ = to.prevPosZ;
         this.prevRotationYaw = to.prevRotationYaw;
         this.prevRotationPitch = to.prevRotationPitch;
-        { net.minecraft.entity.Entity self = this; self.posX = to.posX; self.posY = to.posY; self.posZ = to.posZ; }
+        { net.minecraft.entity.Entity self = this; self.posX = to.posX; self.posY = to.posY+yOffset; self.posZ = to.posZ; }
         this.rotationYaw = to.rotationYaw;
         this.rotationPitch = to.rotationPitch;
         this.lastTickPosX = to.lastTickPosX;
@@ -237,6 +238,7 @@ public class CameraEntity extends EntityClientPlayerMP {
         // jump back to where spectating started.
         if (view != null && view != this) {
             setCameraPosRot(view);
+            if(view instanceof EntityPlayer) SpectatedPlayerState.copy(this,(EntityPlayer)view);
         }
     }
 
@@ -480,14 +482,21 @@ public class CameraEntity extends EntityClientPlayerMP {
                 return true; // cancel hand rendering
             } else {
                 EntityPlayer player = (EntityPlayer) view;
-                // When the spectated player has changed, force equip their items to prevent the equip animation
-                if (lastHandRendered != player) {
+                setCameraPosRot(player);
+                SpectatedPlayerState.copy(CameraEntity.this,player);
+                FirstPersonRendererAccessor acc = (FirstPersonRendererAccessor) mc.entityRenderer.itemRenderer;
+                long revision=com.replaymod.replay.compat.ReplayVehicleClock.revision();
+                // Paused seeks do not tick ItemRenderer's equip transition. Refresh
+                // its cached item immediately instead of retaining an earlier weapon.
+                if (lastHandRendered != player || lastHandRevision!=revision
+                        || !ItemStack.areItemStacksEqual(acc.getItemToRender(),player.inventory.getCurrentItem())) {
                     lastHandRendered = player;
+                    lastHandRevision=revision;
 
-                    FirstPersonRendererAccessor acc = (FirstPersonRendererAccessor) mc.entityRenderer.itemRenderer;
                     acc.setPrevEquippedProgress(1);
                     acc.setEquippedProgress(1);
-                    acc.setItemToRender(player.inventory.getCurrentItem());
+                    ItemStack held=player.inventory.getCurrentItem();
+                    acc.setItemToRender(held==null?null:held.copy());
                     acc.setEquippedItemSlot(player.inventory.currentItem);
 
                     mc.thePlayer.renderArmYaw = mc.thePlayer.prevRenderArmYaw = player.rotationYaw;

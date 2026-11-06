@@ -102,6 +102,8 @@ public class SPTimeline implements PathingRegistry {
     private void smoothGeneratedPaths() {
         Map<String,Interpolator> curves = new HashMap<>();
         for (PathSegment segment : new ArrayList<>(positionPath.getSegments())) {
+            if(segment.getStartKeyframe().getValue(SpectatorProperty.PROPERTY).isPresent()
+                    || segment.getEndKeyframe().getValue(SpectatorProperty.PROPERTY).isPresent()) continue;
             String start = segment.getStartKeyframe().getValue(com.replaymod.simplepathing.properties.ShotGroupProperty.PROPERTY).orElse("");
             String end = segment.getEndKeyframe().getValue(com.replaymod.simplepathing.properties.ShotGroupProperty.PROPERTY).orElse("");
             int colon = start.indexOf(':');
@@ -634,6 +636,7 @@ public class SPTimeline implements PathingRegistry {
         timeline.registerProperty(SpectatorProperty.PROPERTY);
         timeline.registerProperty(ExplicitInterpolationProperty.PROPERTY);
         timeline.registerProperty(com.replaymod.simplepathing.properties.ShotGroupProperty.PROPERTY);
+        timeline.registerProperty(com.replaymod.simplepathing.properties.ShotRecipeProperty.PROPERTY);
 
         return timeline;
     }

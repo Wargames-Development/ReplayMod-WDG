@@ -12,6 +12,46 @@ import java.lang.reflect.Field;
 import static org.junit.Assert.*;
 
 public class StudioAutoShotTest {
+    @Test public void reopeningPlacedShotRestoresFullPrecisionControlsAndDoesNotChangeTheTimeline() throws Exception {
+        try(TestTimeline fixture=new TestTimeline()) {
+            StudioAutoShot original=screen();
+            set(original,"targets",java.util.Collections.singletonList(new ShotTargets.Target(42,"Plane",new AutomatedShot.Pose(10,80,20,40,25,60))));
+            set(original,"target",0); set(original,"motion",false); original.activate(24);
+            original.fields.get(7).setText("1.23456789"); original.fields.get(13).setText("15"); original.fields.get(16).setText("-10");
+            original.activate(26); original.activate(11);
+            java.lang.reflect.Method recipeMethod=StudioAutoShot.class.getDeclaredMethod("recipe"); recipeMethod.setAccessible(true);
+            ShotRecipe recipe=(ShotRecipe)recipeMethod.invoke(original);
+            AutomatedShot.place(fixture.timeline,(AutomatedShot.Plan)get(original,"proposal"),recipe,null);
+            Object undo=fixture.timeline.getTimeline().peekUndoStack();
+            StudioAutoShot reopened=screen(ShotRecipe.edit(fixture.timeline,6000));
+            assertEquals("1.23456789",reopened.fields.get(7).getText()); assertEquals("15.0",reopened.fields.get(13).getText());
+            assertEquals("-10.0",reopened.fields.get(16).getText()); assertFalse((Boolean)get(reopened,"followPitch"));
+            assertFalse((Boolean)get(reopened,"motion")); assertEquals(0,get(reopened,"target"));
+            reopened.activate(11); assertNotNull(get(reopened,"proposal"));
+            assertSame(undo,fixture.timeline.getTimeline().peekUndoStack());
+            for(Object value:buttons(reopened)) if(((GuiButton)value).id==12) assertEquals("Apply shot",((GuiButton)value).displayString);
+        }
+    }
+    @Test public void firstPersonModeHasNoEditableCameraOffsetsAndKeepsAPlayerAcrossReopening() throws Exception {
+        try(TestTimeline fixture=new TestTimeline()) {
+            StudioAutoShot screen=screen(); screen.activate(28);
+            set(screen,"targets",java.util.Collections.singletonList(new ShotTargets.Target(7,"Pilot",new AutomatedShot.Pose(10,80,20,0))));
+            set(screen,"target",0); screen.activate(11);
+            AutomatedShot.Plan plan=(AutomatedShot.Plan)get(screen,"proposal"); assertEquals(7,plan.spectatedEntityId); assertEquals(2,plan.frames.size());
+            for(GuiTextField input:screen.fields.subList(4,screen.fields.size())) {
+                input.setFocused(true); String before=input.getText();
+                input.textboxKeyTyped('9',org.lwjgl.input.Keyboard.KEY_9); assertEquals(before,input.getText());
+                input.setFocused(false);
+            }
+            ShotRecipe recipe=new ShotRecipe(); recipe.settings=new AutomatedShot.Settings(); recipe.settings.replayIn=10000; recipe.settings.replayOut=16000;
+            recipe.targetId=7; recipe.targetName="Pilot"; recipe.targetPose=new AutomatedShot.Pose(10,80,20,0); recipe.firstPerson=true;
+            AutomatedShot.place(fixture.timeline,plan,recipe,null);
+            StudioAutoShot reopened=screen(ShotRecipe.edit(fixture.timeline,0)); reopened.activate(11);
+            assertTrue((Boolean)get(reopened,"firstPerson")); assertEquals(7,((AutomatedShot.Plan)get(reopened,"proposal")).spectatedEntityId);
+            reopened.activate(2); reopened.activate(11); // Switching back must require a vehicle/fixed-point draft, not the player ID.
+            assertFalse((Boolean)get(reopened,"firstPerson")); assertEquals(-1,((AutomatedShot.Plan)get(reopened,"proposal")).spectatedEntityId);
+        }
+    }
     @Test public void mountedControlsGenerateTheSelectedVehiclePoseAndRetainCustomViewSettings() throws Exception {
         try(TestTimeline fixture=new TestTimeline()) {
             StudioAutoShot screen=screen();
@@ -150,6 +190,7 @@ public class StudioAutoShotTest {
         final com.replaymod.simplepathing.ReplayModSimplePathing previous=com.replaymod.simplepathing.ReplayModSimplePathing.instance;
         final com.replaymod.simplepathing.SPTimeline timeline=new com.replaymod.simplepathing.SPTimeline();
         TestTimeline() throws Exception {
+            timeline.setDefaultInterpolatorType(com.replaymod.simplepathing.InterpolatorType.CATMULL_ROM);
             com.replaymod.simplepathing.ReplayModSimplePathing mod=allocate(com.replaymod.simplepathing.ReplayModSimplePathing.class);
             Field current=mod.getClass().getDeclaredField("currentTimeline"); current.setAccessible(true); current.set(mod,timeline);
             com.replaymod.simplepathing.ReplayModSimplePathing.instance=mod;
@@ -228,8 +269,11 @@ public class StudioAutoShotTest {
         }
     }
     private static StudioAutoShot screen() throws Exception {
+        return screen(null);
+    }
+    private static StudioAutoShot screen(ShotRecipe.Edit edit) throws Exception {
         Replay replay=allocate(Replay.class); replay.camera=allocate(CameraEntity.class);
-        StudioAutoShot screen=new StudioAutoShot(null,replay,0); screen.mc=allocate(Minecraft.class);
+        StudioAutoShot screen=edit==null?new StudioAutoShot(null,replay,0):new StudioAutoShot(null,replay,edit); screen.mc=allocate(Minecraft.class);
         Field font=net.minecraft.client.gui.GuiScreen.class.getDeclaredField("fontRendererObj"); font.setAccessible(true); font.set(screen,allocate(Font.class));
         screen.width=1120; screen.height=720; screen.build(); return screen;
     }
@@ -264,7 +308,7 @@ public class StudioAutoShotTest {
         Field targets=StudioAutoShot.class.getDeclaredField("targets"); targets.setAccessible(true);
         targets.set(screen,java.util.Collections.emptyList());
         screen.attempt(() -> screen.activate(7));
-        assertTrue(screen.message.contains("No MCHR vehicles"));
+        assertTrue(screen.message.contains("No targets"));
     }
     @Test public void automaticShotControlsFitTheFullscreenCanvasAndManualTargetsWorkWithoutMchr() throws Exception {
         for(int[] window:new int[][]{{1120,720},{1920,1080},{3440,1440},{800,600}}) {

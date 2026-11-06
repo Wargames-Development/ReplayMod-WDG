@@ -19,6 +19,54 @@ public final class ReplayRiders {
     };
     private ReplayRiders() { }
     public static boolean drawing() { return drawing; }
+    private static boolean warnedView;
+    /** A camera-only seat transform, restored after the world pass. Recorded mounts stay untouched. */
+    public static View firstPerson(Entity rider,float partial) {
+        Entity aircraft=rider==null?null:rider.ridingEntity;
+        if(aircraft==null) return null;
+        try {
+            if(!(aircraft instanceof ReplayVehiclePose) && aircraft.getClass().getName().equals("mcheli.aircraft.MCH_EntitySeat"))
+                aircraft=(Entity)aircraft.getClass().getMethod("getParent").invoke(aircraft);
+            if(!(aircraft instanceof ReplayVehiclePose)) return null;
+            AircraftAccess api=access.get(aircraft.getClass());
+            int seat=((Number)aircraft.getClass().getMethod("getSeatIdByEntity",Entity.class).invoke(aircraft,rider)).intValue();
+            if(seat<0) return null;
+            Object camera=aircraft.getClass().getMethod("getCameraPosInfo",int.class).invoke(aircraft,seat);
+            if(camera==null) return null;
+            Vec3 local=(Vec3)camera.getClass().getField("pos").get(camera);
+            String name=String.valueOf(aircraft.getClass().getMethod("getTypeName").invoke(aircraft));
+            RecordedAircraftFrames.Pose recorded=ReplayAircraftExport.pose(aircraft.getUniqueID(),aircraft.getClass().getName(),name);
+            double[] pose=recorded==null?new double[]{
+                    aircraft.prevPosX+(aircraft.posX-aircraft.prevPosX)*partial,
+                    aircraft.prevPosY+(aircraft.posY-aircraft.prevPosY)*partial,
+                    aircraft.prevPosZ+(aircraft.posZ-aircraft.prevPosZ)*partial,
+                    ((Number)api.yaw.invoke(aircraft)).doubleValue(),((Number)api.pitch.invoke(aircraft)).doubleValue(),((Number)api.roll.invoke(aircraft)).doubleValue()}
+                    :new double[]{recorded.x,recorded.y,recorded.z,recorded.yaw,recorded.pitch,recorded.roll};
+            Object info=api.seat.invoke(aircraft,rider);
+            Vec3 nativeOffset=(Vec3)api.transform.invoke(aircraft,local.xCoord,local.yCoord,local.zCoord,0d,0d,0d,info!=null && api.rotSeat.getBoolean(info));
+            double[] offset=inverse(nativeOffset.xCoord,nativeOffset.yCoord,nativeOffset.zCoord,
+                    ((Number)api.yaw.invoke(aircraft)).floatValue(),((Number)api.pitch.invoke(aircraft)).floatValue(),((Number)api.roll.invoke(aircraft)).floatValue());
+            double[] eye=seatPosition(pose,offset[0],offset[1],offset[2]);
+            return atEye(rider,eye,(float)pose[5]);
+        } catch(ReflectiveOperationException | IllegalStateException error) {
+            if(!warnedView) { warnedView=true; com.replaymod.replay.ReplayModReplay.LOGGER.warn("Could not read MCHR first-person seat camera; retaining the recorded player position",error); }
+            return null;
+        }
+    }
+    static View atEye(Entity rider,double[] eye,float roll) {
+        View view=new View(rider,roll);
+        // 1.7.10 orientCamera adds 1.62 - yOffset; the definition is already an eye position.
+        rider.lastTickPosX=rider.prevPosX=rider.posX=eye[0];
+        rider.lastTickPosY=rider.prevPosY=rider.posY=eye[1]+rider.yOffset-1.62f;
+        rider.lastTickPosZ=rider.prevPosZ=rider.posZ=eye[2];
+        return view;
+    }
+    public static final class View {
+        private final SavedPosition position;
+        public final float roll;
+        private View(Entity rider,float roll) { position=new SavedPosition(rider); this.roll=roll; }
+        public void restore() { position.restore(); }
+    }
     public static boolean unified(Entity aircraft) {
         try { return (Boolean)access.get(aircraft.getClass()).unified.invoke(null,aircraft); }
         catch (ReflectiveOperationException e) { throw new IllegalStateException("Could not check MCHR renderer",e); }

@@ -1,7 +1,6 @@
 package com.replaymod.replay.camera;
 
 import com.replaymod.replay.ReplayModReplay;
-import com.replaymod.replay.mixin.EntityPlayerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
@@ -46,12 +45,7 @@ public class SpectatorCameraController implements CameraController {
             camera.setCameraPosRot(mc.renderViewEntity);
             // Copy render state without sharing the recorded player's mutable inventory.
             if (view instanceof EntityPlayer) {
-                EntityPlayer viewPlayer = (EntityPlayer) view;
-                camera.inventory.copyInventory(viewPlayer.inventory);
-                EntityPlayerAccessor cameraA = (EntityPlayerAccessor) camera;
-                EntityPlayerAccessor viewPlayerA = (EntityPlayerAccessor) viewPlayer;
-                cameraA.setItemInUse(viewPlayerA.getItemInUse());
-                cameraA.setItemInUseCount(viewPlayerA.getItemInUseCount());
+                SpectatedPlayerState.copy(camera,(EntityPlayer)view);
             }
         }
     }

@@ -51,14 +51,31 @@ public final class AutomatedShot {
     }
     public static final class Plan {
         public final Kind kind; public final Space space; public final List<Frame> frames,handles;
+        public final int spectatedEntityId;
         private Plan(Kind kind,Space space,List<Frame> frames,List<Frame> handles) {
+            this(kind,space,frames,handles,-1);
+        }
+        private Plan(Kind kind,Space space,List<Frame> frames,List<Frame> handles,int spectatedEntityId) {
             this.kind=kind; this.space=space; this.frames=Collections.unmodifiableList(frames); this.handles=Collections.unmodifiableList(handles);
+            this.spectatedEntityId=spectatedEntityId;
         }
         public long start() { return frames.get(0).time; }
         public long end() { return frames.get(frames.size()-1).time; }
         public double speed() { return (frames.get(frames.size()-1).replay-(double)frames.get(0).replay)/(end()-start()); }
     }
     private AutomatedShot() { }
+    /** Player-view shots retain spectator keys so hands, aim and mounts follow recorded action. */
+    public static Plan firstPerson(Settings s,int entityId,Pose pose,int recordingDuration) {
+        if(entityId==-1 || pose==null) throw new IllegalArgumentException("Choose a recorded player for first person.");
+        if(s.outputStart<0 || s.duration<100 || s.duration>300000 || s.outputStart>Integer.MAX_VALUE-s.duration)
+            throw new IllegalArgumentException("Choose a video duration from 0.1 seconds to 5 minutes, inside the video clock.");
+        if(s.replayIn<0 || s.replayOut<s.replayIn || s.replayOut>recordingDuration)
+            throw new IllegalArgumentException("Replay Out must be at or after In, inside the recording.");
+        List<Frame> frames=new ArrayList<>();
+        frames.add(new Frame(s.outputStart,s.replayIn,pose.x,pose.y,pose.z,pose.yaw,pose.pitch,0,pose));
+        frames.add(new Frame(s.outputStart+s.duration,s.replayOut,pose.x,pose.y,pose.z,pose.yaw,pose.pitch,0,pose));
+        return new Plan(s.kind,s.space,frames,Collections.emptyList(),entityId);
+    }
     public static Plan generate(Settings s,Target target,int recordingDuration) {
         if(s.kind==null || s.ease==null || s.space==null || s.curve==null || target==null) throw new IllegalArgumentException("Choose a shot type, reference mode and target.");
         if(s.outputStart<0 || s.duration<100 || s.duration>300000 || s.outputStart>Integer.MAX_VALUE-s.duration)
@@ -145,10 +162,16 @@ public final class AutomatedShot {
     public static float wrap(float angle) { angle%=360; if(angle>=180) angle-=360; if(angle< -180) angle+=360; return angle; }
     private static double lerp(double from,double to,double t) { return from+(to-from)*t; }
     public static void validatePlacement(SPTimeline timeline,Plan plan) {
-        if(timeline.getPositionPath().getKeyframes().isEmpty() && plan.start()!=0) throw new IllegalArgumentException("Start the first automated shot at video 0:00.000.");
+        validatePlacement(timeline,plan,null);
+    }
+    public static void validatePlacement(SPTimeline timeline,Plan plan,ShotRecipe.Edit edit) {
+        if(edit!=null) edit.check(timeline);
+        if(timeline.getPositionPath().getKeyframes().size()==(edit==null?0:edit.positions.size()) && plan.start()!=0) throw new IllegalArgumentException("Start the first automated shot at video 0:00.000.");
         for(Path path:timeline.getTimeline().getPaths()) {
             Keyframe previous=null;
             for(Keyframe key:path.getKeyframes()) {
+                boolean removed=edit!=null && (path==timeline.getPositionPath()?edit.positions:edit.clocks).contains(key);
+                if(removed) { previous=null; continue; }
                 if(key.getTime()>=plan.start() && key.getTime()<=plan.end()
                         || previous!=null && previous.getTime()<plan.end() && key.getTime()>plan.start())
                     throw new IllegalArgumentException("That video range is occupied. Use Append or choose an empty range.");
@@ -157,28 +180,43 @@ public final class AutomatedShot {
         }
         Frame first=plan.frames.get(0),last=plan.frames.get(plan.frames.size()-1);
         for(Keyframe key:timeline.getTimePath().getKeyframes()) {
+            if(edit!=null && edit.clocks.contains(key)) continue;
             int source=key.getValue(TimestampProperty.PROPERTY).orElse(0);
             if(key.getTime()<plan.start() && source>first.replay || key.getTime()>plan.end() && source<last.replay)
                 throw new IllegalArgumentException("This shot would reverse replay time across a neighbouring shot. Adjust Replay In / Out.");
         }
     }
     public static void place(SPTimeline timeline,Plan plan) {
-        validatePlacement(timeline,plan);
+        place(timeline,plan,null,null);
+    }
+    public static void place(SPTimeline timeline,Plan plan,ShotRecipe recipe,ShotRecipe.Edit edit) {
+        validatePlacement(timeline,plan,edit);
+        final String savedRecipe=recipe==null?null:recipe.encode();
         timeline.editAtomically(() -> {
+            if(edit!=null) {
+                for(int i=edit.positions.size()-1;i>=0;i--) timeline.removePositionKeyframe(edit.positions.get(i).getTime());
+                for(int i=edit.clocks.size()-1;i>=0;i--) timeline.removeTimeKeyframe(edit.clocks.get(i).getTime());
+            }
             String group=java.util.UUID.randomUUID().toString(); int index=0;
             for(Frame frame:plan.frames) {
-                timeline.addPositionKeyframe(frame.time,frame.x,frame.y,frame.z,frame.yaw,frame.pitch,frame.roll,-1);
+                timeline.addPositionKeyframe(frame.time,frame.x,frame.y,frame.z,frame.yaw,frame.pitch,frame.roll,plan.spectatedEntityId);
                 timeline.addTimeKeyframe(frame.time,frame.replay);
                 String tag=group+(index==0?":start":index==plan.frames.size()-1?":end":":point"); index++;
                 com.replaymod.replaystudio.pathing.change.Change grouping=com.replaymod.replaystudio.pathing.change.UpdateKeyframeProperties
                         .create(timeline.getPositionPath(),timeline.getPositionPath().getKeyframe(frame.time))
                         .setValue(com.replaymod.simplepathing.properties.ShotGroupProperty.PROPERTY,tag).done();
                 grouping.apply(timeline.getTimeline()); timeline.recordAppliedChange(grouping);
+                if(index==1 && savedRecipe!=null) {
+                    com.replaymod.replaystudio.pathing.change.Change data=com.replaymod.replaystudio.pathing.change.UpdateKeyframeProperties
+                            .create(timeline.getPositionPath(),timeline.getPositionPath().getKeyframe(frame.time))
+                            .setValue(com.replaymod.simplepathing.properties.ShotRecipeProperty.PROPERTY,savedRecipe).done();
+                    data.apply(timeline.getTimeline()); timeline.recordAppliedChange(data);
+                }
             }
             // Share one spline across the generated samples so the camera's
             // velocity stays continuous through rapid turns. Time keys remain linear.
             for(PathSegment segment:new ArrayList<>(timeline.getPositionPath().getSegments()))
-                if(segment.getStartKeyframe().getTime()>=plan.start() && segment.getEndKeyframe().getTime()<=plan.end())
+                if(plan.spectatedEntityId==-1 && segment.getStartKeyframe().getTime()>=plan.start() && segment.getEndKeyframe().getTime()<=plan.end())
                     timeline.recordAppliedChange(timeline.setInterpolator(segment.getStartKeyframe().getTime(),InterpolatorType.CATMULL_ROM.newInstance()));
         });
     }

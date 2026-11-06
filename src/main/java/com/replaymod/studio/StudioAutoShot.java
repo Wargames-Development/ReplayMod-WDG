@@ -27,11 +27,13 @@ public final class StudioAutoShot extends StudioScreen {
     private ShotCurve curve=ShotCurve.flat(),dragStartCurve;
     private ShotDiagram.View view=ShotDiagram.View.TOP;
     private ShotDiagram diagram;
-    private int selectedPoint,draggingPoint=-1,dragX,dragY,curveRevision;
+    private int selectedPoint,draggingPoint=-1,dragX,dragY,curveRevision,samplesPerSecond=60;
     private AutomatedShot.Frame dragHandle;
     private List<ShotTargets.Target> targets;
     private int target=-1,loadedId=Integer.MIN_VALUE,loadingId=Integer.MIN_VALUE;
-    private boolean motion=true;
+    private boolean motion=true,firstPerson;
+    private ShotRecipe.Edit editing;
+    private ShotRecipe restored;
     private boolean followYaw=true,followPitch=true,followRoll=true;
     private FutureTask<RecordedVehicleTrack> loading;
     private RecordedVehicleTrack track;
@@ -44,16 +46,35 @@ public final class StudioAutoShot extends StudioScreen {
         this.parent=parent; this.replay=replay; initialOutput=at;
         canvasWidth=1120; canvasHeight=720;
     }
+    public StudioAutoShot(CinematicEditor parent,ReplayHandler replay,ShotRecipe.Edit edit) {
+        this(parent,replay,edit.start); editing=edit; restored=edit.recipe;
+        kind=restored.settings.kind; easing=restored.settings.ease; space=restored.settings.space;
+        curve=restored.settings.curve; motion=restored.motion; firstPerson=restored.firstPerson;
+        samplesPerSecond=restored.settings.samplesPerSecond;
+        followYaw=restored.settings.followYaw; followPitch=restored.settings.followPitch; followRoll=restored.settings.followRoll;
+    }
     @Override protected StudioViewport createViewport() { return new StudioViewport(width,height,1120,720,true); }
     @Override protected void build() {
         cancelledDrag(); diagram=null;
         CameraEntity camera=replay.getCameraEntity();
         if(camera==null) throw new IllegalStateException("Wait for the replay camera to finish loading.");
-        if(targets==null) { targets=ShotTargets.collect(mc,camera); target=ShotTargets.aimed(targets,camera); }
-        button(1,20,52,108,(kind==AutomatedShot.Kind.ORBIT?"> ":"")+"Orbit");
-        button(2,138,52,108,(kind==AutomatedShot.Kind.FOLLOW?"> ":"")+"Follow");
-        button(3,256,52,108,(kind==AutomatedShot.Kind.FLY_BY?"> ":"")+"Fly-by");
-        button(24,374,52,108,(kind==AutomatedShot.Kind.MOUNTED?"> ":"")+"Mounted");
+        if(targets==null) {
+            targets=firstPerson?ShotTargets.players(mc,camera):ShotTargets.collect(mc,camera);
+            target=firstPerson?(targets.isEmpty()?-1:0):ShotTargets.aimed(targets,camera);
+            if(restored!=null) {
+                target=-1;
+                for(int i=0;i<targets.size();i++) if(targets.get(i).id==restored.targetId) target=i;
+                if(target<0 && restored.targetId!=-1) {
+                    targets.add(new ShotTargets.Target(restored.targetId,restored.targetName,restored.targetPose)); target=targets.size()-1;
+                }
+                if(target>=0) targets.set(target,new ShotTargets.Target(restored.targetId,restored.targetName,restored.targetPose));
+            }
+        }
+        button(1,20,52,90,(!firstPerson && kind==AutomatedShot.Kind.ORBIT?"> ":"")+"Orbit");
+        button(2,118,52,90,(!firstPerson && kind==AutomatedShot.Kind.FOLLOW?"> ":"")+"Follow");
+        button(3,216,52,90,(!firstPerson && kind==AutomatedShot.Kind.FLY_BY?"> ":"")+"Fly-by");
+        button(24,314,52,90,(!firstPerson && kind==AutomatedShot.Kind.MOUNTED?"> ":"")+"Mounted");
+        button(28,412,52,108,(firstPerson?"> ":"")+"First person");
         button(99,canvasWidth-150,14,130,"Back to editor");
         output=field(20,112,160,text(output,StudioTime.format(initialOutput)));
         duration=field(204,112,160,text(duration,"0:06.000"));
@@ -61,8 +82,8 @@ public final class StudioAutoShot extends StudioScreen {
         int end=Math.min(replay.getReplayDuration(),replay.getReplaySender().currentTimeStamp()+6000);
         out=field(204,160,160,text(out,StudioTime.format(end)));
         button(4,20,190,108,"Set action 1x"); button(5,138,190,108,"Freeze action"); button(6,256,190,108,"Append");
-        button(7,20,232,344,target<0?"Target: fixed point":"Target: "+targets.get(target).name+" (#"+targets.get(target).id+")");
-        button(8,20,260,164,"Pick aimed / nearby"); button(9,200,260,164,target<0?"Fixed point":motion?"Target motion: On":"Target motion: Off").enabled=target>=0;
+        button(7,20,232,344,target<0?(firstPerson?"Target: choose a recorded player":"Target: fixed point"):"Target: "+targets.get(target).name+" (#"+targets.get(target).id+")");
+        button(8,20,260,164,"Pick aimed / nearby"); button(9,200,260,164,firstPerson?"Recorded player view":target<0?"Fixed point":motion?"Target motion: On":"Target motion: Off").enabled=target>=0 && !firstPerson;
         AutomatedShot.Pose p=target<0?pointAhead(camera):targets.get(target).pose;
         px=field(20,308,106,text(px,num(p.x))); py=field(139,308,106,text(py,num(p.y))); pz=field(258,308,106,text(pz,num(p.z)));
         boolean point=target<0 || !motion; px.setEnabled(point); py.setEnabled(point); pz.setEnabled(point);
@@ -71,22 +92,49 @@ public final class StudioAutoShot extends StudioScreen {
         a0=field(20,452,160,text(a0,kind==AutomatedShot.Kind.FLY_BY?"-50":"180"));
         a1=field(204,452,160,text(a1,kind==AutomatedShot.Kind.ORBIT?"360":kind==AutomatedShot.Kind.FLY_BY?"50":"180"));
         focus=field(20,500,106,text(focus,"2")); r0=field(139,500,106,text(r0,"0")); r1=field(258,500,106,text(r1,"0"));
-        if(kind==AutomatedShot.Kind.MOUNTED) {
-            lookPitch=field(500,52,106,text(lookPitch,"0"));
+        if(!firstPerson && kind==AutomatedShot.Kind.MOUNTED) {
+            lookPitch=field(530,52,76,text(lookPitch,"0"));
             button(25,616,52,150,"Follow yaw: "+(followYaw?"On":"Off"));
             button(26,776,52,150,"Follow pitch: "+(followPitch?"On":"Off"));
             button(27,936,52,150,"Follow roll: "+(followRoll?"On":"Off"));
         }
         button(10,20,538,344,"Camera easing: "+easeName());
-        button(11,20,574,344,"Refresh draft");
-        button(12,canvasWidth-374,canvasHeight-62,160,"Place shot");
-        button(13,canvasWidth-200,canvasHeight-62,180,"Place & preview");
+        button(11,20,574,164,"Refresh draft");
+        if(!firstPerson) button(29,200,574,164,"Cockpit preset");
+        button(12,canvasWidth-374,canvasHeight-62,160,editing==null?"Place shot":"Apply shot");
+        button(13,canvasWidth-200,canvasHeight-62,180,editing==null?"Place & preview":"Apply & preview");
         button(14,414,130,236,"Reference: "+(space==AutomatedShot.Space.VEHICLE?"Vehicle relative":kind==AutomatedShot.Kind.MOUNTED?"Frozen mount at In":"World relative"));
         button(15,660,130,140,view==ShotDiagram.View.TOP?"View: Top (X/Z)":"View: Side (X/Y)");
         button(16,810,130,130,"Reset path"); button(17,950,130,140,"Fit view");
         button(18,414,canvasHeight-180,50,"<"); button(19,474,canvasHeight-180,50,">");
         button(20,534,canvasHeight-180,140,"Add after point"); button(21,684,canvasHeight-180,130,"Remove point");
         button(22,824,canvasHeight-180,130,"Undo [Ctrl+Z]"); button(23,964,canvasHeight-180,130,"Redo [Ctrl+Y]");
+        if(restored!=null) { restoreFields(restored); restored=null; }
+        if(firstPerson) {
+            for(int i=4;i<fields.size();i++) fields.get(i).setEnabled(false);
+            for(Object value:buttonList) {
+                GuiButton b=(GuiButton)value;
+                if(b.id==5 || b.id==9 || b.id==10 || b.id>=14 && b.id<=27) b.enabled=false;
+            }
+        }
+    }
+    private static String exact(double value) { return Double.toString(value); }
+    private void restoreFields(ShotRecipe recipe) {
+        AutomatedShot.Settings s=recipe.settings;
+        output.setText(StudioTime.format(s.outputStart)); duration.setText(StudioTime.format(s.duration));
+        in.setText(StudioTime.format(s.replayIn)); out.setText(StudioTime.format(s.replayOut));
+        px.setText(exact(recipe.targetPose.x)); py.setText(exact(recipe.targetPose.y)); pz.setText(exact(recipe.targetPose.z));
+        d0.setText(exact(s.distanceStart)); d1.setText(exact(s.distanceEnd)); h0.setText(exact(s.heightStart)); h1.setText(exact(s.heightEnd));
+        a0.setText(exact(s.angleStart)); a1.setText(exact(kind==AutomatedShot.Kind.FOLLOW?s.angleStart+s.angleChange:s.angleChange));
+        focus.setText(exact(kind==AutomatedShot.Kind.MOUNTED?s.viewYaw:s.focusHeight)); r0.setText(exact(s.rollStart)); r1.setText(exact(s.rollEnd));
+        if(lookPitch!=null) lookPitch.setText(exact(s.viewPitch));
+    }
+    private ShotRecipe recipe() {
+        ShotRecipe recipe=new ShotRecipe(); recipe.settings=settings(); recipe.motion=motion; recipe.firstPerson=firstPerson;
+        recipe.targetId=target<0?-1:targets.get(target).id; recipe.targetName=target<0?"Fixed point":targets.get(target).name;
+        AutomatedShot.Pose p=target<0?new AutomatedShot.Pose(0,0,0,0):targets.get(target).pose;
+        recipe.targetPose=firstPerson?p:new AutomatedShot.Pose(StudioTime.number(px.getText(),"Target X"),StudioTime.number(py.getText(),"Target Y"),StudioTime.number(pz.getText(),"Target Z"),p.yaw,p.pitch,p.roll);
+        return recipe;
     }
     private static String text(GuiTextField field,String fallback) { return field==null?fallback:field.getText(); }
     private static String num(double n) { return String.format(Locale.ROOT,"%.3f",n); }
@@ -96,7 +144,7 @@ public final class StudioAutoShot extends StudioScreen {
     }
     private String easeName() { return new String[]{"Linear","Ease in / out","Ease in","Ease out"}[easing.ordinal()]; }
     @Override protected String fieldHelp(int index) {
-        if(kind==AutomatedShot.Kind.MOUNTED) switch(index) {
+        if(!firstPerson && kind==AutomatedShot.Kind.MOUNTED) switch(index) {
             case 7: case 8: return "Side offset\nLocal X in blocks. Use opposite signs for the two wings; keep start and end equal for a fixed mount.";
             case 9: case 10: return "Up offset\nBlocks above the aircraft origin in its own coordinate system. This offset banks and pitches with the aircraft.";
             case 11: case 12: return "Forward offset\nLocal Z in blocks. Positive is toward the nose; negative is toward the tail.";
@@ -107,12 +155,12 @@ public final class StudioAutoShot extends StudioScreen {
         return super.fieldHelp(index);
     }
     private String signature() {
-        StringBuilder s=new StringBuilder(kind+"/"+easing+"/"+space+"/"+curveRevision+"/"+(target<0?"point":targets.get(target).id)+"/"+motion+"/"+followYaw+"/"+followPitch+"/"+followRoll);
+        StringBuilder s=new StringBuilder(firstPerson+"/"+kind+"/"+easing+"/"+space+"/"+curveRevision+"/"+(target<0?"point":targets.get(target).id)+"/"+motion+"/"+followYaw+"/"+followPitch+"/"+followRoll);
         for(GuiTextField f:fields) s.append('/').append(f.getText()); return s.toString();
     }
     private AutomatedShot.Settings settings() {
         AutomatedShot.Settings s=new AutomatedShot.Settings(); s.kind=kind; s.ease=easing;
-        s.space=space; s.curve=curve;
+        s.space=space; s.curve=curve; s.samplesPerSecond=samplesPerSecond;
         s.outputStart=StudioTime.parse(output.getText()); s.duration=StudioTime.parse(duration.getText());
         long from=StudioTime.parse(in.getText()),to=StudioTime.parse(out.getText());
         if(from>Integer.MAX_VALUE || to>Integer.MAX_VALUE) throw new IllegalArgumentException("Replay time is outside this recording.");
@@ -122,7 +170,7 @@ public final class StudioAutoShot extends StudioScreen {
         s.angleStart=StudioTime.number(a0.getText(),"Starting angle / travel"); s.angleChange=StudioTime.number(a1.getText(),"Ending angle / travel");
         if(kind==AutomatedShot.Kind.FOLLOW) s.angleChange-=s.angleStart;
         s.focusHeight=StudioTime.number(focus.getText(),"Focus height"); s.rollStart=StudioTime.number(r0.getText(),"Starting roll"); s.rollEnd=StudioTime.number(r1.getText(),"Ending roll");
-        if(kind==AutomatedShot.Kind.MOUNTED) {
+        if(!firstPerson && kind==AutomatedShot.Kind.MOUNTED) {
             s.viewYaw=s.focusHeight; s.viewPitch=StudioTime.number(lookPitch.getText(),"Look pitch");
             s.followYaw=followYaw; s.followPitch=followPitch; s.followRoll=followRoll;
         }
@@ -131,6 +179,12 @@ public final class StudioAutoShot extends StudioScreen {
     private void refreshDraft() {
         proposal=null; draftError="";
         AutomatedShot.Settings settings=settings();
+        if(firstPerson) {
+            if(target<0) throw new IllegalArgumentException("Choose a recorded player. Move the replay to a time when they are loaded, then Pick aimed / nearby.");
+            AutomatedShot.Plan plan=AutomatedShot.firstPerson(settings,targets.get(target).id,targets.get(target).pose,replay.getReplayDuration());
+            AutomatedShot.validatePlacement(ReplayModSimplePathing.instance.getCurrentTimeline(),plan,editing);
+            proposal=plan; generated=signature(); observed=generated; return;
+        }
         if(kind==AutomatedShot.Kind.MOUNTED && target<0) throw new IllegalArgumentException("Pick a vehicle for a mounted camera. Side / Up / Forward set its attachment offset.");
         AutomatedShot.Target targetPose;
         if(target>=0 && motion) {
@@ -146,7 +200,7 @@ public final class StudioAutoShot extends StudioScreen {
             targetPose=unused -> pose;
         }
         AutomatedShot.Plan generatedPlan=AutomatedShot.generate(settings,targetPose,replay.getReplayDuration());
-        AutomatedShot.validatePlacement(ReplayModSimplePathing.instance.getCurrentTimeline(),generatedPlan);
+        AutomatedShot.validatePlacement(ReplayModSimplePathing.instance.getCurrentTimeline(),generatedPlan,editing);
         proposal=generatedPlan;
         generated=signature();
         observed=generated;
@@ -180,13 +234,13 @@ public final class StudioAutoShot extends StudioScreen {
     }
     @Override protected void drawContent(int mouseX,int mouseY,float partialTicks) {
         pollDraft(); drawRect(0,0,canvasWidth,canvasHeight,0xFF0D131A);
-        label("AUTOMATED SHOT  /  "+kind.name().replace('_',' '),20,18,TEXT);
+        label((editing==null?"AUTOMATED SHOT  /  ":"EDIT AUTO SHOT  /  ")+(firstPerson?"FIRST PERSON":kind.name().replace('_',' ')),20,18,TEXT);
         panel(8,86,370,canvasHeight-106,""); panel(394,86,canvasWidth-410,canvasHeight-164,"SHOT DRAFT");
         label("Video start",20,96,MUTED); label("Video duration",204,96,MUTED);
         label("Replay In",20,144,MUTED); label("Replay Out",204,144,MUTED);
         label("X",20,292,MUTED); label("Y",139,292,MUTED); label("Z",258,292,MUTED);
-        boolean mounted=kind==AutomatedShot.Kind.MOUNTED;
-        if(mounted) label("Look pitch",500,36,MUTED);
+        boolean mounted=!firstPerson && kind==AutomatedShot.Kind.MOUNTED;
+        if(mounted) label("Look pitch",530,36,MUTED);
         String distance=kind==AutomatedShot.Kind.FLY_BY || mounted?"Side offset":"Distance";
         label(distance+" start",20,340,MUTED); label(distance+" end",204,340,MUTED);
         label(mounted?"Up start":"Height start",20,388,MUTED); label(mounted?"Up end":"Height end",204,388,MUTED);
@@ -195,11 +249,16 @@ public final class StudioAutoShot extends StudioScreen {
         label(mounted?"Look yaw":"Focus height",20,484,MUTED); label("Roll start",139,484,MUTED); label("Roll end",258,484,MUTED);
         label(mounted?"Local blocks: side / up / forward":"Follow bearing: 0 front / 180 behind",20,614,MUTED);
         label("Easing changes the camera, not action speed.",20,634,MUTED);
-        label("Drag numbered points. Top adjusts X/Z; Side adjusts X/Y.",408,canvasHeight-118,TEXT);
-        label("Blue: camera   Green: target   Place & preview to watch the shot.",408,canvasHeight-98,MUTED);
+        label(firstPerson?"Set Replay In / Out and duration, then Place & preview.":"Drag numbered points. Top adjusts X/Z; Side adjusts X/Y.",408,canvasHeight-118,TEXT);
+        label(editing!=null?"Apply regenerates this shot, including any manually edited samples.":firstPerson?"Player view follows recorded action; vehicle cockpit uses Mounted.":"Blue: camera   Green: target   Place & preview to watch the shot.",408,canvasHeight-98,MUTED);
         String guidance=target<0?"Fixed point selected: pick a vehicle for a moving shot.":!motion?"Target motion is Off: this shot uses a fixed position.":in.getText().equals(out.getText())?"Replay In = Out: action is frozen. Set action 1x for motion.":mounted?(space==AutomatedShot.Space.WORLD?"Mount frozen at Replay In. Use Vehicle relative to follow.":"Mount follows the full body pose; toggles control view rotation."):space==AutomatedShot.Space.WORLD?"Path anchored at Replay In; aim tracks the moving vehicle.":"Path follows vehicle position and heading; pitch / bank stay independent.";
-        label(guidance,408,106,0xFFFFCB82);
-        if(proposal!=null) {
+        label(firstPerson?"Select the recorded player whose eyes should be used for this shot.":guidance,408,106,0xFFFFCB82);
+        if(proposal!=null && firstPerson) {
+            label("Recorded player view: aim, hands and held items follow the player.",414,190,TEXT);
+            label("Choose a pilot / gunner for their view; Cockpit preset makes a rigid vehicle camera.",414,214,MUTED);
+            label("Camera offsets and path points do not apply to player-view shots.",414,238,MUTED);
+            label("Video "+StudioTime.format(proposal.start())+" - "+StudioTime.format(proposal.end()),414,266,ACCENT);
+        } else if(proposal!=null) {
             drawDiagram(proposal,414,166,canvasWidth-450,canvasHeight-380);
             AutomatedShot.Frame handle=proposal.handles.get(selectedPoint);
             label("Point "+(selectedPoint+1)+" / "+curve.points.size()+"  |  Video "+StudioTime.format(handle.time)+"  |  Height "+num(handle.y),414,canvasHeight-200,TEXT);
@@ -212,11 +271,12 @@ public final class StudioAutoShot extends StudioScreen {
         boolean ready=proposal!=null && generated.equals(signature());
         for(Object value:buttonList) {
             GuiButton button=(GuiButton)value;
-            if(button.id==12 || button.id==13 || button.id==18 || button.id==19) button.enabled=ready;
-            if(button.id==20) button.enabled=ready && curve.canAddAfter(selectedPoint);
-            if(button.id==21) button.enabled=ready && selectedPoint>0 && selectedPoint<curve.points.size()-1;
-            if(button.id==22) button.enabled=!undoCurves.isEmpty() || dragStartCurve!=null && !sameCurve(curve,dragStartCurve);
-            if(button.id==23) button.enabled=!redoCurves.isEmpty();
+            if(button.id==12 || button.id==13) button.enabled=ready;
+            if(button.id==18 || button.id==19) button.enabled=ready && !firstPerson;
+            if(button.id==20) button.enabled=ready && !firstPerson && curve.canAddAfter(selectedPoint);
+            if(button.id==21) button.enabled=ready && !firstPerson && selectedPoint>0 && selectedPoint<curve.points.size()-1;
+            if(button.id==22) button.enabled=!firstPerson && (!undoCurves.isEmpty() || dragStartCurve!=null && !sameCurve(curve,dragStartCurve));
+            if(button.id==23) button.enabled=!firstPerson && !redoCurves.isEmpty();
         }
     }
     private void drawDiagram(AutomatedShot.Plan p,int left,int top,int width,int height) {
@@ -250,7 +310,7 @@ public final class StudioAutoShot extends StudioScreen {
         label(Integer.toString(index+1),x+8,y-4,color);
     }
     @Override protected void clicked(int x,int y,int button) {
-        if(button!=0 || diagram==null || proposal==null || !generated.equals(signature()) || !hit(x,y,diagram.left,diagram.top,diagram.width,diagram.height)) return;
+        if(firstPerson || button!=0 || diagram==null || proposal==null || !generated.equals(signature()) || !hit(x,y,diagram.left,diagram.top,diagram.width,diagram.height)) return;
         int picked=diagram.pick(proposal,x,y,selectedPoint);
         if(picked<0) return;
         selectedPoint=picked; draggingPoint=picked; dragStartCurve=curve; dragHandle=proposal.handles.get(picked); dragX=x; dragY=y;
@@ -321,7 +381,18 @@ public final class StudioAutoShot extends StudioScreen {
     }
     @Override protected void activate(int id) {
         if(id==99) { escape(); return; }
-        if(id>=1 && id<=3 || id==24) {
+        if(id==28) {
+            firstPerson=true; targets=ShotTargets.players(mc,replay.getCameraEntity()); target=targets.isEmpty()?-1:0;
+            discardTargetDraft(); initGui();
+        } else if(id==29) {
+            if(firstPerson || target<0) throw new IllegalArgumentException("Pick a loaded vehicle for the cockpit preset.");
+            double[] cockpit=ShotTargets.cockpit(mc,targets.get(target).id);
+            activate(24);
+            d0.setText(exact(cockpit[0])); d1.setText(d0.getText()); h0.setText(exact(cockpit[1])); h1.setText(h0.getText());
+            a0.setText(exact(cockpit[2])); a1.setText(a0.getText()); focus.setText(exact(cockpit[3])); lookPitch.setText(exact(cockpit[4]));
+            r0.setText("0"); r1.setText("0"); motion=true; followYaw=followPitch=followRoll=true; initGui();
+        } else if(id>=1 && id<=3 || id==24) {
+            if(firstPerson) { firstPerson=false; targets=null; target=-1; discardTargetDraft(); }
             boolean wasMounted=kind==AutomatedShot.Kind.MOUNTED;
             kind=id==24?AutomatedShot.Kind.MOUNTED:AutomatedShot.Kind.values()[id-1];
             d0.setText(kind==AutomatedShot.Kind.FLY_BY?"12":"24"); d1.setText(d0.getText());
@@ -335,8 +406,8 @@ public final class StudioAutoShot extends StudioScreen {
         else if(id==5) out.setText(in.getText());
         else if(id==6) output.setText(StudioTime.format(parent.automaticShotStart()));
         else if(id==7 || id==8) {
-            if(id==8) { List<ShotTargets.Target> candidates=ShotTargets.collect(mc,replay.getCameraEntity()); int picked=ShotTargets.aimed(candidates,replay.getCameraEntity()); if(picked<0) throw new IllegalArgumentException("No vehicle is aimed at or within 12 blocks. Close this panel, aim toward a vehicle, then reopen Auto shots."); targets=candidates; target=picked; }
-            else { if(targets.isEmpty()) throw new IllegalStateException("No MCHR vehicles are available here. Move the replay to a time with a vehicle, then reopen Auto shots."); target=target+1>=targets.size()?-1:target+1; }
+            if(id==8) { List<ShotTargets.Target> candidates=firstPerson?ShotTargets.players(mc,replay.getCameraEntity()):ShotTargets.collect(mc,replay.getCameraEntity()); int picked=ShotTargets.aimed(candidates,replay.getCameraEntity()); if(firstPerson && picked<0 && !candidates.isEmpty()) picked=0; if(picked<0) throw new IllegalArgumentException("No target is aimed at or within 12 blocks. Move to a time with the target, then try again."); targets=candidates; target=picked; }
+            else { if(targets.isEmpty()) throw new IllegalStateException("No targets are available here. Move the replay to a time with the player or vehicle, then reopen Auto shots."); target=target+1>=targets.size()?(firstPerson?0:-1):target+1; }
             discardTargetDraft();
             AutomatedShot.Pose p=target<0?pointAhead(replay.getCameraEntity()):targets.get(target).pose;
             px.setText(num(p.x)); py.setText(num(p.y)); pz.setText(num(p.z)); initGui();
@@ -357,7 +428,7 @@ public final class StudioAutoShot extends StudioScreen {
         }
         else if(id==12 || id==13) {
             if(proposal==null || !generated.equals(signature())) throw new IllegalStateException("Wait for the updated shot draft.");
-            AutomatedShot.place(ReplayModSimplePathing.instance.getCurrentTimeline(),proposal);
+            AutomatedShot.place(ReplayModSimplePathing.instance.getCurrentTimeline(),proposal,recipe(),editing);
             parent.timingApplied(proposal.start(),proposal.end(),id==13);
         }
     }

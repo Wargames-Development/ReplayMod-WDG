@@ -13,6 +13,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityRenderer.class)
 public class MixinEntityRenderer {
+    @org.spongepowered.asm.mixin.Unique
+    private com.replaymod.replay.compat.ReplayRiders.View replayMod$seatView;
+    @Inject(method = "renderWorld", at = @At("HEAD"))
+    private void replayMod$seatCamera(float partial,long finishTime,CallbackInfo ci) {
+        if(replayMod$seatView!=null) { replayMod$seatView.restore(); replayMod$seatView=null; }
+        if(mc.thePlayer instanceof CameraEntity && mc.renderViewEntity!=mc.thePlayer && mc.gameSettings.thirdPersonView==0)
+            replayMod$seatView=com.replaymod.replay.compat.ReplayRiders.firstPerson(mc.renderViewEntity,partial);
+    }
+    @Inject(method = "renderWorld", at = @At("RETURN"))
+    private void replayMod$restoreSeatCamera(float partial,long finishTime,CallbackInfo ci) {
+        if(replayMod$seatView!=null) { replayMod$seatView.restore(); replayMod$seatView=null; }
+    }
     // Angelica redirects Minecraft's call to updateCameraAndRender to skip
     // iconified windows. Enter at the callee instead of competing for that call.
     @Inject(method = "updateCameraAndRender", at = @At("HEAD"), cancellable = true)
@@ -43,6 +55,8 @@ public class MixinEntityRenderer {
         EntityLivingBase view = mc.renderViewEntity;
         if (view instanceof CameraEntity) {
             prevCamRoll = camRoll = ((CameraEntity) view).roll;
+        } else if(mc.thePlayer instanceof CameraEntity) {
+            prevCamRoll = camRoll = replayMod$seatView==null?0:replayMod$seatView.roll;
         }
     }
 }

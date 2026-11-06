@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import net.minecraft.entity.EntityLivingBase;
 
 /**
  * Makes the 1.7.10 first-person hand use the actual spectated player's render
@@ -27,6 +29,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRendererSpectatedHandState {
     @Shadow private Minecraft mc;
+
+    // Forge passes the render entity to modded first-person item renderers. Use
+    // the recorded player so per-player weapon/reload state is read correctly.
+    @ModifyArg(method = "renderItemInFirstPerson", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItem(Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/item/ItemStack;ILnet/minecraftforge/client/IItemRenderer$ItemRenderType;)V", remap = false), index = 0)
+    private EntityLivingBase replayModReplay$itemOwner(EntityLivingBase original) {
+        return mc.thePlayer instanceof CameraEntity && mc.renderViewEntity instanceof EntityPlayer
+                && mc.renderViewEntity!=mc.thePlayer ? mc.renderViewEntity : original;
+    }
 
     @Redirect(
             method = "renderItemInFirstPerson",

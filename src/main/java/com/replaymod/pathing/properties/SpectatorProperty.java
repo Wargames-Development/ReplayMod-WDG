@@ -41,6 +41,10 @@ public class SpectatorProperty extends AbstractProperty<Integer> {
         // Spectate entity, when called with null, returns to camera
         if (target instanceof EntityLivingBase) {
             handler.spectateEntity(((EntityLivingBase) target));
+            net.minecraft.client.Minecraft.getMinecraft().gameSettings.thirdPersonView=0;
+        } else {
+            // A missing player must not leave the previous shot's player active.
+            handler.spectateCamera();
         }
     }
 

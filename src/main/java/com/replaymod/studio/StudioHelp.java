@@ -7,6 +7,8 @@ final class StudioHelp {
         if ((screen.equals("StudioExport") && id==33) || (screen.equals("GuiVideoRenderer") && id==2))
             return "Show or hide the video preview during export. Uncheck it to skip preview pixel copies and texture uploads; the exported video is unchanged.";
         if (screen.equals("StudioAutoShot")) switch (id) {
+            case 28: return "Define a first-person shot through a recorded player's eyes. Pick a player, Replay In/Out and duration, then Place & preview. Aim and hands follow recorded action, including when riding a vehicle.";
+            case 29: return "Read the loaded vehicle's configured cockpit position into a Mounted shot. Follows full vehicle rotation; adjust side / up / forward and look angles before placement. This is a rigid vehicle camera without player hands.";
             case 1: return "Move the camera around the target.\nExample: a 360-degree sweep makes one full orbit.";
             case 2: return "Keep the camera at a chosen bearing. Vehicle relative follows recorded position and heading; World relative holds the route at Replay In.\nExample: choose Vehicle relative and bearing 180 for a chase shot.";
             case 3: return "Move past the target while looking at it.\nExample: travel from -50 to 50 with a side offset of 12 blocks.";
@@ -35,6 +37,7 @@ final class StudioHelp {
             case 27: return "Include aircraft bank in the mounted view rotation. Disable it to remove bank from the view's body transform. Look offsets still apply; the attachment position keeps banking with the aircraft.";
         }
         if (screen.equals("CinematicEditor")) switch (id) {
+            case 39: return "Reopen the selected auto shot with its saved settings and path points. Apply regenerates the range as one undoable edit; Back cancels. Older shots without saved settings can be adjusted with Samples: On. Manual sample edits are replaced when regenerating.";
             case 1: return "Open your recordings and folders.\nExample: choose another replay to edit.";
             case 2: return "Leave the editor to fly the camera freely.\nExample: frame your next shot, then press I to capture it.";
             case 3: return "Play the camera path from the playhead, or pause at the current position.\nExample: pause to inspect framing; press Space again to continue.";

@@ -69,11 +69,34 @@ It does not depend on ReForgedPlay or ReplayMod Cinematics.
    generated move; Timing / speed also controls its entire range. Deleting a
    boundary with Samples off removes the generated shot as one undoable edit.
 
+## Editing a placed auto shot
+
+Select either boundary of an auto shot (or put the video cursor inside it with
+no other key selected), then click **Edit auto shot** beside **Use camera** in
+the inspector. Its settings, target, reference, rotation toggles and path points
+are restored. Adjust them and click **Apply shot** or **Apply & preview**.
+**Back to editor** cancels without changing the placed shot. Applying replaces
+the shot as one Ctrl+Z undo step and preserves neighbouring shots. If the changed
+duration would overlap the next shot, shorten it or use Timing / speed to make room.
+The new Replay In/Out must also run forward across neighbouring shots.
+
+Settings survive saved paths, clipboard export/import, undo/redo and timing
+edits. Reopening reads the current shot duration and Replay In/Out, including
+changes made through Timing / speed. Applying regenerates all its camera samples
+and a constant action speed; it replaces any manual sample or variable-speed
+clock edits inside that range.
+
+Older auto shots contain baked keys but no original settings to recover. For
+these, turn **Samples: On**, select an individual key, change its camera values
+in the inspector, then **Apply values / update shot**. **Timing / speed** edits
+their whole range without deleting them. Newly placed shots save their settings
+and support **Edit auto shot**.
+
 Point handles edit the draft before placement. Placement bakes the reviewed path
 into ordinary saved camera keys, including a sample at each point's video time
 (rounded to milliseconds). Refined camera motion therefore survives save/load,
-retiming, playback and export. Reopening Auto shots starts a new draft; use the
-editor's **Samples: On** to edit the individual keys of an already placed shot.
+retiming, playback and export. **Auto shots [G]** starts a new draft;
+**Edit auto shot** reopens the existing one.
 
 Tracking uses the chosen entity's MCHR server snapshots in `recording.tmcpr`.
 Snapshots include vehicles outside vanilla tracking distance. The reader validates
@@ -90,7 +113,8 @@ The 600-sample bound reduces sampling density on shots longer than about ten
 seconds. Regenerate older coarse auto shots to benefit from the higher detail;
 existing saved camera keys remain unchanged. Orbit / Follow / Fly-by aim at the
 target's focus height; Mounted uses its configured viewing direction. All modes
-save ordinary camera keys, rather than spectator keyframes. Paths do not
+save ordinary camera keys. The First person option below saves spectator
+keyframes for the selected recorded player. Paths do not
 perform terrain or obstacle avoidance; inspect the main viewer before exporting.
 Grouping is editor-only metadata saved on camera keys, and survives normal saved
 paths, clipboard export/import, timing edits and undo/redo. Broken group boundaries
@@ -99,7 +123,7 @@ reveal the remaining samples rather than hide them.
 Choosing Follow creates a draft. Use **Place & preview** to see it follow during
 path playback. Flying close to a vehicle or clicking it in free flight does not
 attach the camera; use Mounted and Place & preview for an attached camera shot.
-The free-flight spectator controls currently accept players.
+The free-flight spectator controls accept players.
 For moving follow shots, select a vehicle, keep Target motion On, and choose Replay
 Out after In. See the [follow vehicle audit](follow-vehicle-audit.md) for findings
 and the remaining in-game checks.
@@ -125,7 +149,38 @@ and the remaining in-game checks.
 5. Click **Place & preview**, then check a turn, steep climb and bank before
    export. Save/load, undo/redo and rendering use the generated ordinary camera
    path. Changing the source replay range after placement does not regenerate
-   its attachment; generate a new Mounted shot for a different aircraft maneuver.
+   its attachment; use **Edit auto shot** and Apply to regenerate the mount for
+   the new aircraft maneuver.
+
+## First-person combat and vehicles
+
+For a player's view, open **Auto shots [G] > First person**. Click the target
+button to cycle loaded recorded players, including pilots and gunners. Set
+**Replay In**, **Replay Out**, **Video duration** and **Video start**, then use
+**Place & preview**. Camera offsets and diagram points are disabled for these
+shots: the recorded player's aim and action define the camera. Seek to a time
+when the player is loaded before picking them. Reopen with **Edit auto shot**
+to change the player or range later.
+
+Player-view playback selects first person even if you previously used F5. Render
+updates copy held items, item-use state, swing and arm aim while paused and during
+export as well as normal playback. Forge item renderers receive the recorded
+player so they can read that player's weapon animation state. For MCHR pilots
+and passengers, the view uses the seat's configured camera position attached to
+the recorded body pose and bank. The player's body is hidden in first person.
+Leaving the view restores the ordinary camera roll; no observer mount or pilot
+controls are applied to the recorded vehicle.
+
+For a rigid vehicle camera, select a loaded vehicle in the other shot modes and
+click **Cockpit preset**. This fills Mounted side / up / forward and look angles
+from the vehicle definition, enables target motion and follows all three body
+rotation axes. Adjust the offsets if needed, then **Place & preview**. This view
+does not include player hands. For a distant-only vehicle, move to where it is
+loaded to read the preset, or enter Mounted offsets manually.
+
+Only actions present in the replay can be reproduced. Mod-specific ADS, scope,
+reload and HUD effects still depend on what the weapon mod records and exposes;
+the full Wargames modpack needs an in-game combat/cockpit preview and export check.
 
 Mounted tests cover local body offsets, composed view rotations, independent
 view axes, full loops and barrel rolls, diagram dragging in both references,

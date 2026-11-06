@@ -8,6 +8,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(ItemRenderer.class)
 public interface FirstPersonRendererAccessor {
     @Accessor
+    ItemStack getItemToRender();
+    @Accessor
     void setItemToRender(ItemStack value);
     @Accessor
     void setEquippedItemSlot(int value);

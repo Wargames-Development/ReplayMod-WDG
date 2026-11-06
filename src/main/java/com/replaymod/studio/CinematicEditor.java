@@ -191,7 +191,8 @@ public final class CinematicEditor extends StudioScreen {
         source = field(left, 124, usable - 60, StudioTime.format(replay.getReplaySender().currentTimeStamp())); button(9, left + usable - 54, 123, 54, "Go");
         x = field(left, 170, column, "0"); y = field(left + column + 6, 170, column, "0"); z = field(left + (column + 6) * 2, 170, column, "0");
         yaw = field(left, 212, column, "0"); pitch = field(left + column + 6, 212, column, "0"); roll = field(left + (column + 6) * 2, 212, column, "0");
-        button(10, left, 242, usable, "Use current camera"); button(11, left, 268, usable, "Apply values / update shot");
+        button(10, left, 242, half, "Use camera"); button(39, left + half + 6, 242, half, "Edit auto shot");
+        button(11, left, 268, usable, "Apply values / update shot");
         button(12, left, 294, usable, "Camera move: Smooth");
         button(13, left, 320, half, "Delete shot"); button(14, left + half + 6, 320, half, "New shot");
         button(27, left, 348, usable, "Timing / speed..."); button(26, left, 374, usable, "Whole path: normal speed 1x");
@@ -272,7 +273,7 @@ public final class CinematicEditor extends StudioScreen {
         for (int row = 0; row < layout.shotRows && row + listOffset < times.size(); row++) {
             long time = times.get(row + listOffset); int top = 78 + row * 26;
             drawRect(8, top - 2, layout.libraryWidth - 8, top + 23, time == selected ? 0xFF29425A : 0xFF18232E);
-            label(String.format(Locale.ROOT, "%02d  %s", row + listOffset + 1, StudioTime.format(time)), 14, top, time == selected ? TEXT : MUTED);
+            label(String.format(Locale.ROOT, "%02d  %s%s", row + listOffset + 1, StudioTime.format(time),timeline().isSpectatorKeyframe(time)?"  FP":""), 14, top, time == selected ? TEXT : MUTED);
             Integer stamp = timeline().getTimePath().getValue(TimestampProperty.PROPERTY, time).orElse(null);
             label(stamp == null ? "Replay: unset" : "Replay " + StudioTime.format(stamp), 22, top + 12, MUTED);
         }
@@ -677,14 +678,16 @@ public final class CinematicEditor extends StudioScreen {
     }
     @Override protected void activate(int id) {
         message = "";
-        if (replay.isEditorSeeking() && (id == 1 || id == 2 || id == 3 || id == 6 || id == 7 || id == 15 || id == 16 || id == 22 || id == 25 || id == 27 || id == 35 || id == 37)) throw new IllegalStateException("The preview is catching up. You can keep scrubbing; playback, capture and export are available once it finishes.");
-        if (id == 1 || id == 6 || id == 14 || id == 15 || id == 16 || id == 25 || id == 26 || id == 27 || id == 34 || id == 35 || id == 37) requireAppliedInspector();
+        if (replay.isEditorSeeking() && (id == 1 || id == 2 || id == 3 || id == 6 || id == 7 || id == 15 || id == 16 || id == 22 || id == 25 || id == 27 || id == 35 || id == 37 || id == 39)) throw new IllegalStateException("The preview is catching up. You can keep scrubbing; playback, capture and export are available once it finishes.");
+        if (id == 1 || id == 6 || id == 14 || id == 15 || id == 16 || id == 25 || id == 26 || id == 27 || id == 34 || id == 35 || id == 37 || id == 39) requireAppliedInspector();
         boolean resumePreview = id == 11 && pathing.isPreviewPlaying();
         long resumeTime = cursor;
         boolean navigation = id == 17 || id == 18 || id == 19 || id == 20 || id == 21 || id == 24 || id == 28 || id == 30 || id == 31 || id == 36 || id == 38;
         if (id != 3 && !navigation) { pathing.stopPreview(); previewEnd = -1; previewWorkspace = null; }
         pendingSeek = -1;
         switch (id) {
+            case 39:
+                mc.displayGuiScreen(new StudioAutoShot(this,replay,ShotRecipe.edit(timeline(),selected>=0?selected:cursor))); break;
             case 37: mc.displayGuiScreen(new StudioAutoShot(this,replay,automaticShotStart())); break;
             case 38: showSamples=!showSamples; listOffset=0; relayout(); break;
             case 1: mc.displayGuiScreen(new ReplayLibrary(this)); break;

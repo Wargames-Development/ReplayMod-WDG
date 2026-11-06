@@ -4,6 +4,8 @@ import com.replaymod.replay.camera.CameraEntity;
 import com.replaymod.replay.compat.ReplayVehiclePose;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
+import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.util.Vec3;
 import java.lang.reflect.Field;
 import java.util.*;
 
@@ -38,6 +40,30 @@ final class ShotTargets {
         List<Target> targets=new ArrayList<>(result.values());
         targets.sort(Comparator.comparingDouble(t -> distance(t.pose,camera.posX,camera.posY,camera.posZ)));
         return targets;
+    }
+    static List<Target> players(Minecraft mc,CameraEntity camera) {
+        List<Target> targets=new ArrayList<>();
+        if(mc.theWorld!=null) for(Object value:mc.theWorld.playerEntities) {
+            if(!(value instanceof EntityOtherPlayerMP)) continue;
+            Entity entity=(Entity)value;
+            if(entity.isDead) continue;
+            targets.add(new Target(entity.getEntityId(),entity.getCommandSenderName(),new AutomatedShot.Pose(entity.posX,entity.posY,entity.posZ,entity.rotationYaw,entity.rotationPitch,0)));
+        }
+        targets.sort(Comparator.comparingDouble(t -> distance(t.pose,camera.posX,camera.posY,camera.posZ)));
+        return targets;
+    }
+    /** Read MCHR's configured camera rather than guessing a universal cockpit offset. */
+    static double[] cockpit(Minecraft mc,int id) {
+        Entity entity=mc.theWorld==null?null:mc.theWorld.getEntityByID(id);
+        if(entity==null) throw new IllegalArgumentException("Load the vehicle at this replay time to read its cockpit preset. You can also set Mounted offsets manually.");
+        try {
+            Object info=entity.getClass().getMethod("getCameraPosInfo",int.class).invoke(entity,0);
+            if(info==null) throw new IllegalArgumentException("This vehicle has no configured camera. Set Mounted offsets manually.");
+            Vec3 p=(Vec3)info.getClass().getField("pos").get(info);
+            return new double[]{p.xCoord,p.yCoord,p.zCoord,number(info,"yaw"),number(info,"pitch")};
+        } catch(ReflectiveOperationException unavailable) {
+            throw new IllegalArgumentException("This vehicle has no supported cockpit preset. Set Mounted side / up / forward offsets manually.");
+        }
     }
     static int aimed(List<Target> targets,CameraEntity camera) {
         double yaw=Math.toRadians(camera.rotationYaw),pitch=Math.toRadians(camera.rotationPitch);
