@@ -25,6 +25,15 @@ public final class StudioTime {
     public static String format(long milliseconds) {
         return String.format(Locale.ROOT, "%d:%06.3f", milliseconds / 60000, milliseconds % 60000 / 1000.0);
     }
+    public static String formatDuration(long milliseconds) {
+        long seconds = milliseconds / 1000;
+        long hours = seconds / 3600;
+        long minutes = seconds / 60 % 60;
+        String secondsText = seconds % 60 + "s";
+        if (hours > 0) return hours + "h " + minutes + "m " + secondsText;
+        if (minutes > 0) return minutes + "m " + secondsText;
+        return secondsText;
+    }
     public static double number(String value, String name) {
         try {
             double parsed = Double.parseDouble(value.trim());

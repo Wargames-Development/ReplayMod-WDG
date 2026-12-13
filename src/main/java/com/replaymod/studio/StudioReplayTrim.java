@@ -59,22 +59,22 @@ public final class StudioReplayTrim extends StudioScreen {
     @Override protected void beforeResize() { remember(); }
     @Override public void onGuiClosed() { remember(); super.onGuiClosed(); }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        drawRect(0, 0, 960, 540, 0xC0101720); panel(90, 32, 780, 468, "TRIM / SPLIT RECORDING");
+        drawRect(0, 0, 960, 540, SCRIM); panel(90, 32, 780, 468, "Trim or split recording");
         label("Create a separate replay file. Your source recording stays unchanged.", 120, 66, TEXT);
         label("Replay time (click or drag the timeline, or type an exact time)", 120, 94, MUTED);
-        drawRect(120, 148, 840, 180, 0xFF1B2835);
+        drawRect(120, 148, 840, 180, INSET);
         for (int i = 0; i <= 6; i++) label(StudioTime.format((long) recordingDuration * i / 6), Math.min(120 + i * 120, 786), 151, MUTED);
         for (Marker marker : edits()) {
             int px = 120 + (int) ((long) marker.getTime() * 720 / Math.max(1, recordingDuration));
             drawRect(px, 165, px + 2, 179, marker == selected ? TEXT : ACCENT);
         }
         int head = 120 + (int) (cursor * 720 / Math.max(1, recordingDuration));
-        drawRect(head, 148, head + 2, 180, 0xFFFFCB82);
+        drawRect(head, 148, head + 2, 180, StudioPalette.PLAYHEAD);
         List<Marker> list = edits();
         for (int i = 0; i < 6 && offset + i < list.size(); i++) {
             Marker marker = list.get(offset + i);
             int top = 228 + i * 22;
-            drawRect(120, top, 840, top + 20, marker == selected ? 0xFF29425A : 0x801B2835);
+            row(120, top, 720, 20, i, marker == selected, hit(x, y, 120, top, 720, 20));
             String operation = MarkerProcessor.MARKER_NAME_SPLIT.equals(marker.getName()) ? "Split" : MarkerProcessor.MARKER_NAME_START_CUT.equals(marker.getName()) ? "Start removed section" : "End removed section";
             label(StudioTime.format(marker.getTime()) + "   " + operation, 130, top + 6, TEXT);
         }

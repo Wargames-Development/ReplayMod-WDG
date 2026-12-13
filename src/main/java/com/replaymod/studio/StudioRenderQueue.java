@@ -17,20 +17,21 @@ public final class StudioRenderQueue extends StudioScreen {
     public StudioRenderQueue(GuiScreen parent, ReplayHandler replay) { this.parent = parent; this.replay = replay; }
     private List<RenderJob> jobs() { return ReplayModRender.instance.getRenderQueue(); }
     @Override protected StudioViewport createViewport() { return new StudioViewport(width, height, 80, 36, 800, 464, true); }
-    @Override protected void drawBackdrop(int x, int y, float partialTicks) { drawRect(0, 0, width, height, 0xFF111B24); }
+    @Override protected void drawBackdrop(int x, int y, float partialTicks) { drawRect(0, 0, width, height, BACKGROUND); }
     @Override protected void build() {
         button(1, 100, 450, 120, "Previous"); button(2, 230, 450, 120, "Next");
-        button(3, 370, 450, 150, "Remove selected");
-        button(4, 530, 450, 150, "Back"); button(5, 690, 450, 170, "Render queue");
+        styledButton(3, 370, 450, 150, "Remove selected").danger();
+        button(4, 530, 450, 150, "Back"); styledButton(5, 690, 450, 170, "Render queue").highlight(true);
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(80, 36, canvasWidth - 80, canvasHeight - 36, "RENDER QUEUE");
-        label("Each item keeps a copy of its camera path and video settings.", 100, 66, MUTED);
-        label("Complete this queue before switching recordings.", 100, 84, MUTED);
+        panel(80, 36, canvasWidth - 80, canvasHeight - 36, "Render queue");
+        label("Complete this queue before switching recordings.", 100, 76, MUTED);
+        section("Export", 100, 94, 540);
+        section("Resolution / frame rate", 640, 94, 220);
         for (int i = 0; i < 12 && offset + i < jobs().size(); i++) {
             RenderJob job = jobs().get(offset + i);
             int top = 112 + i * 25;
-            drawRect(100, top, 860, top + 23, offset + i == selected ? 0xFF29425A : 0x801B2835);
+            row(100, top, 760, 23, i, offset + i == selected, hit(x, y, 100, top, 760, 23));
             label(fontRendererObj.trimStringToWidth(job.getName(), 500), 110, top + 7, TEXT);
             label(job.getSettings().getTargetVideoWidth() + " x " + job.getSettings().getTargetVideoHeight() + " / " + job.getSettings().getFramesPerSecond() + " fps", 650, top + 7, MUTED);
         }

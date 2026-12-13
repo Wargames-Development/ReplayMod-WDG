@@ -51,6 +51,34 @@ public class LodCacheFoldersTest {
         assertTrue(LodCacheFolders.match(temporary.getRoot(), Collections.singletonMap(0, new HashSet<>(Arrays.asList("actual@overworld@@0", "other@overworld@@0")))).isEmpty());
     }
 
+    @Test public void singleplayerSaveUsesItsOwnCachesByDimension() throws Exception {
+        File overworld = cache("New World/data", null);
+        File nether = cache("New World/DIM-1/data", null);
+        File end = cache("New World/DIM1/data", null);
+        File modded = cache("New World/DIM413025/data", null);
+        cache("New World/DIM0/data", null);
+        cache("New World/backup/data", null);
+        cache("Other World/DIM2/data", null);
+        assertTrue(new File(temporary.getRoot(), "New World/DIM3/data").mkdirs());
+
+        Map<Integer, File> expected = new HashMap<>();
+        expected.put(0, overworld);
+        expected.put(-1, nether);
+        expected.put(1, end);
+        expected.put(413025, modded);
+        assertEquals(expected, LodCacheFolders.matchSingleplayer(temporary.getRoot(), "New World"));
+    }
+
+    @Test public void missingRecordedSaveDoesNotAutoSelectAnotherSingleplayerCache() throws Exception {
+        File cache = cache("Renamed World/data", null);
+        File saves = temporary.getRoot();
+        assertTrue(LodCacheFolders.matchSingleplayer(saves, "Original World").isEmpty());
+        assertTrue(LodCacheFolders.matchSingleplayer(saves, "../Renamed World").isEmpty());
+        List<File> candidates = LodCacheFolders.singleplayerSaves(saves);
+        assertEquals(Collections.singletonList(cache.getParentFile()), candidates);
+        assertEquals(Collections.singletonMap(0, cache), LodCacheFolders.singleplayerCaches(candidates.get(0)));
+    }
+
     @Test public void actualRecordingMatchesTheInstalledReadableCache() throws Exception {
         String recording = System.getenv("REPLAYMOD_TEST_RECORDING"), root = System.getenv("REPLAYMOD_TEST_LOD_ROOT");
         assumeTrue(recording != null && root != null);

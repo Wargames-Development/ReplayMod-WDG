@@ -4,7 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** DH caches may use either encoded world keys or readable names with a key sidecar. */
+/** Locates DH caches in multiplayer cache folders and singleplayer saves. */
 public final class LodCacheFolders {
     private LodCacheFolders() { }
 
@@ -45,6 +45,44 @@ public final class LodCacheFolders {
         }
         result.sort(Comparator.comparing(File::getPath));
         return result;
+    }
+
+    public static List<File> singleplayerSaves(File root) {
+        File[] saves = root.listFiles(File::isDirectory);
+        if (saves == null) return Collections.emptyList();
+        Arrays.sort(saves, Comparator.comparing(File::getName));
+        return Arrays.asList(saves);
+    }
+
+    public static Map<Integer, File> matchSingleplayer(File root, String saveName) {
+        for (File save : singleplayerSaves(root)) {
+            if (save.getName().equals(saveName)) return singleplayerCaches(save);
+        }
+        return Collections.emptyMap();
+    }
+
+    public static Map<Integer, File> singleplayerCaches(File save) {
+        Map<Integer, File> result = new LinkedHashMap<>();
+        addSingleplayerCache(result, 0, save);
+        File[] dimensions = save.listFiles(folder -> folder.isDirectory() && folder.getName().startsWith("DIM"));
+        if (dimensions == null) return result;
+        Arrays.sort(dimensions, Comparator.comparing(File::getName));
+        for (File dimension : dimensions) {
+            String name = dimension.getName();
+            int id;
+            try {
+                id = Integer.parseInt(name.substring(3));
+            } catch (NumberFormatException invalid) {
+                continue;
+            }
+            if (id != 0 && name.equals("DIM" + id)) addSingleplayerCache(result, id, dimension);
+        }
+        return result;
+    }
+
+    private static void addSingleplayerCache(Map<Integer, File> result, int dimension, File chunkSave) {
+        File data = new File(chunkSave, "data");
+        if (new File(data, "DistantHorizons.sqlite").isFile()) result.put(dimension, data);
     }
 
     public static Map<Integer, File> match(File root, Map<Integer, Set<String>> identities) {

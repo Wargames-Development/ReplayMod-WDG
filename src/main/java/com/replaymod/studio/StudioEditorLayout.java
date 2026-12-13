@@ -4,15 +4,16 @@ package com.replaymod.studio;
 public final class StudioEditorLayout {
     public static final int MIN_WIDTH = 1120, MIN_HEIGHT = 720, HEADER = 40, TRACK_LEFT = 94;
     public static final int TRACK_HEIGHT = 46;
-    public final int width, height, libraryWidth, inspectorLeft, inspectorWidth, previewLeft, timelineTop;
+    public final int width, height, libraryWidth, inspectorLeft, inspectorWidth, previewLeft, previewRight, timelineTop;
     public final int trackWidth, replayTop, videoTop, shotRows, laneBottom, panTop;
     public StudioEditorLayout(int width, int height) { this(width, height, .17, .23, .31); }
     public StudioEditorLayout(int width, int height, double library, double inspector, double timeline) {
         this.width = Math.max(MIN_WIDTH, width); this.height = Math.max(MIN_HEIGHT, height);
         libraryWidth = clamp((int) Math.round(this.width * finite(library, .17)), 160, this.width - 680);
-        inspectorLeft = libraryWidth + 4;
-        inspectorWidth = clamp((int) Math.round(this.width * finite(inspector, .23)), 240, this.width - inspectorLeft - 424);
-        previewLeft = inspectorLeft + inspectorWidth + 4;
+        previewLeft = libraryWidth + 4;
+        inspectorWidth = clamp((int) Math.round(this.width * finite(inspector, .23)), 240, this.width - previewLeft - 424);
+        inspectorLeft = this.width - inspectorWidth;
+        previewRight = inspectorLeft - 4;
         timelineTop = clamp((int) Math.round(this.height * (1 - finite(timeline, .31))), 444, this.height - 224);
         trackWidth = this.width - TRACK_LEFT - 16;
         replayTop = timelineTop + 48; videoTop = timelineTop + 118;
@@ -33,10 +34,10 @@ public final class StudioEditorLayout {
         if (Math.abs(y - timelineTop) <= 4) return 3;
         if (y < HEADER || y > timelineTop) return 0;
         if (Math.abs(x - libraryWidth) <= 4) return 1;
-        if (Math.abs(x - (previewLeft - 4)) <= 4) return 2;
+        if (Math.abs(x - previewRight) <= 4) return 2;
         return 0;
     }
     public int[] viewerArea(boolean fullscreen) {
-        return fullscreen ? new int[]{0, 0, width, height} : new int[]{previewLeft, 72, width - previewLeft, timelineTop - 72};
+        return fullscreen ? new int[]{0, 0, width, height} : new int[]{previewLeft, 72, previewRight - previewLeft, timelineTop - 72};
     }
 }

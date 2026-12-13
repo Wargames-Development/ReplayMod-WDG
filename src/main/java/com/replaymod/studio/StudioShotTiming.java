@@ -51,7 +51,7 @@ public final class StudioShotTiming extends StudioScreen {
         button(15, 680, 188, 160, "Freeze recorded action");
         button(20, 100, 436, 160, "Back to editor");
         button(21, 280, 436, 170, "Apply duration"); button(22, 460, 436, 170, "Apply speed");
-        button(23, 640, 436, 200, "Apply + preview");
+        styledButton(23, 640, 436, 200, "Apply + preview").highlight(true);
         button(24, 100, 475, 260, "Remove leading gap (whole video)");
         for (Object value : buttonList) {
             net.minecraft.client.gui.GuiButton button = (net.minecraft.client.gui.GuiButton) value;
@@ -76,7 +76,8 @@ public final class StudioShotTiming extends StudioScreen {
         return timing.plan(span, from, to, duration, replay.getReplayDuration());
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        drawRect(0, 0, 960, 540, 0xED101720); panel(70, 20, 800, 494, "TIMING / SPEED - recorded action mapped into your video");
+        panel(70, 20, 800, 494, "Shot timing");
+        drawRect(90, 220, 850, 405, INSET);
         label("Replay In", 100, 114, MUTED); label("Replay Out", 280, 114, MUTED);
         label("Video duration", 480, 114, TEXT); label("Action speed (1 = normal)", 680, 114, TEXT);
         label("Choose a duration OR a speed. Equal Replay In/Out freezes vehicles while the camera moves.", 100, 162, MUTED);
@@ -93,7 +94,7 @@ public final class StudioShotTiming extends StudioScreen {
         else {
             label("Finish the values to see the timing diagram.", 110, 270, TEXT);
             List<String> lines = fontRendererObj.listFormattedStringToWidth(previewError, 720);
-            for (int i = 0; i < Math.min(3, lines.size()); i++) label(lines.get(i), 110, 296 + i * 12, 0xFFFFCB82);
+            for (int i = 0; i < Math.min(3, lines.size()); i++) label(lines.get(i), 110, 296 + i * 12, WARNING);
         }
         label("Apply sets a constant rate in this range. Later shots shift together; camera poses are preserved.", 100, 412, MUTED);
         label(speedDrivesDuration ? "Apply + preview uses the speed value." : "Apply + preview uses the duration value.", 400, 481, MUTED);
@@ -105,20 +106,20 @@ public final class StudioShotTiming extends StudioScreen {
         int sourceEnd = TimelineGraphics.pixel(after.sourceEnd, 0, fullSource, 110, 720);
         int videoStart = TimelineGraphics.pixel(after.start, 0, fullVideo, 110, 720);
         int videoEnd = TimelineGraphics.pixel(after.end, 0, fullVideo, 110, 720);
-        label("REPLAY  " + StudioTime.format(after.sourceStart) + " -> " + StudioTime.format(after.sourceEnd), 110, 228, TEXT);
-        drawRect(110, 246, 830, 272, 0xFF1B2835);
-        TimelineGraphics.range(sourceStart, sourceEnd, 250, 268, 0x996BB28B);
+        label("Replay  " + StudioTime.format(after.sourceStart) + " to " + StudioTime.format(after.sourceEnd), 110, 228, ACTION);
+        drawRect(110, 246, 830, 272, BAR);
+        TimelineGraphics.range(sourceStart, sourceEnd, 250, 268, StudioPalette.ACTION_FILL);
         label("0:00", 110, 276, MUTED); label(StudioTime.format(fullSource), 774, 276, MUTED);
         TimelineGraphics.connect(sourceStart, sourceEnd, 272, videoStart, videoEnd, 340);
-        drawRect(106, 292, 834, 310, PANEL);
-        label("Drag green range: slide action, keep speed | Red ends: resize | Shift-drag end: slide", 110, 297, MUTED);
-        drawRect(110, 340, 830, 366, 0xFF1B2835);
-        TimelineGraphics.range(videoStart, videoEnd, 344, 362, 0x9979A9CF);
+        drawRect(106, 292, 834, 310, INSET);
+        label("Drag range to slide action  ·  Drag ends to resize  ·  Shift-drag an end to slide", 110, 297, MUTED);
+        drawRect(110, 340, 830, 366, BAR);
+        TimelineGraphics.range(videoStart, videoEnd, 344, 362, StudioPalette.PRIMARY);
         for (long time : plan.outputTimes.values()) {
             int px = TimelineGraphics.pixel(time, 0, fullVideo, 110, 720);
             drawRect(px - 1, 354, px + 2, 366, ACCENT);
         }
-        label("VIDEO  " + StudioTime.format(after.start) + " -> " + StudioTime.format(after.end) + "   |   Duration " + StudioTime.format(after.duration()), 110, 372, TEXT);
+        label("Output  " + StudioTime.format(after.start) + " to " + StudioTime.format(after.end) + "   |   Duration " + StudioTime.format(after.duration()), 110, 372, ACCENT);
         label(after.rateLabel() + "   |   " + (plan.shift == 0 ? "Later shots keep their times" : "Later shots shift " + (plan.shift > 0 ? "+" : "-") + StudioTime.format(Math.abs(plan.shift))), 110, 390, ACCENT);
         label(speedDrivesDuration ? keepCameraDuration ? "Computed Replay Out: " + StudioTime.format(after.sourceEnd) : "Computed duration: " + StudioTime.format(after.duration()) : "Computed speed: " + String.format(Locale.ROOT, "%.4fx", after.speed()), 480, 173, ACCENT);
     }

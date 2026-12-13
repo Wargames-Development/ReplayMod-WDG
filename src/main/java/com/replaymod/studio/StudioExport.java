@@ -81,14 +81,19 @@ public final class StudioExport extends StudioScreen {
         } catch (Exception ignored) { /* A damaged prior preference file must not block export. */ }
     }
     @Override protected StudioViewport createViewport() { return new StudioViewport(width, height, 70, 24, 820, 484, true); }
-    @Override protected void drawBackdrop(int x, int y, float partialTicks) { drawRect(0, 0, width, height, 0xFF111B24); }
+    @Override protected void drawBackdrop(int x, int y, float partialTicks) { drawRect(0, 0, width, height, BACKGROUND); }
     @Override protected void build() {
-        button(1, 90, 66, 230, "Video settings"); button(2, 330, 66, 230, "Advanced settings");
+        styledButton(1, 90, 66, 230, "Video settings").highlight(!advanced);
+        styledButton(2, 330, 66, 230, "Advanced settings").highlight(advanced);
         if (!advanced) {
             checkBox(33,610,408,250,"Show preview while rendering",showPreview);
             widthField = field(100, 132, 100, widthText); heightField = field(220, 132, 100, heightText);
             fps = field(350, 132, 100, fpsText); bitrate = field(480, 132, 100, bitrateText);
-            output = field(100, 190, 640, fileText); button(3, 752, 189, 108, "Browse...");
+            output = field(100, 189, 740, fileText);
+            output.height = 20;
+            styledButton(3, 840, 189, 20, "Choose output folder").icon(
+                    " ####     ", " #  ######", " #########", " #       #",
+                    " #       #", " #       #", " #########");
             filenameAtBuild = outputBaseName(new File(fileText));
             filename = field(100, 232, 760, filenameError != null && !filenameError.isEmpty() ? invalidFilename : filenameAtBuild);
             button(4, 100, 260, 350, "Format: " + preset.toString());
@@ -114,7 +119,7 @@ public final class StudioExport extends StudioScreen {
         }
         button(13, 100, 458, 180, "Back to editor");
         button(14, 300, 458, 220, "Open output folder");
-        button(15, 620, 458, 240, "Render video");
+        styledButton(15, 620, 458, 240, "Render video").highlight(true);
         if (!advanced) {
             button(16, 100, 408, 230, "Add this video to queue");
             button(17, 340, 408, 250, "Open render queue");
@@ -155,7 +160,9 @@ public final class StudioExport extends StudioScreen {
         }
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(70, 24, canvasWidth - 70, canvasHeight - 24, "EXPORT CINEMATIC");
+        panel(70, 24, canvasWidth - 70, canvasHeight - 24, "Export video");
+        drawRect(90, 105, 870, 106, EDGE);
+        drawRect(90, 452, 870, 453, EDGE);
         if (!advanced) {
             label("Width", 100, 114, MUTED); label("Height", 220, 114, MUTED); label("Frames / second", 350, 114, MUTED); label("Bitrate (Mbps)", 480, 114, MUTED);
             label(preset == RenderSettings.EncodingPreset.PNG ? "Image sequence folder (created automatically)" : "Full output path", 100, 174, MUTED);
@@ -177,7 +184,15 @@ public final class StudioExport extends StudioScreen {
         switch (id) {
             case 1: advanced = false; initGui(); break;
             case 2: advanced = true; initGui(); break;
-            case 3: mc.displayGuiScreen(new StudioFilePicker(this, new File(fileText), file -> { fileText = file.getAbsolutePath(); filenameError = ""; output.setText(fileText); })); break;
+            case 3:
+                File currentOutput = new File(fileText).getAbsoluteFile();
+                File initialFolder = currentOutput.getParentFile();
+                mc.displayGuiScreen(StudioFilePicker.chooseFolder(this, initialFolder == null ? currentOutput : initialFolder, folder -> {
+                    fileText = new File(folder, currentOutput.getName()).getAbsolutePath();
+                    filenameError = "";
+                    output.setText(fileText);
+                }));
+                break;
             case 4:
                 RenderSettings.EncodingPreset[] formats = { RenderSettings.EncodingPreset.MP4_DEFAULT, RenderSettings.EncodingPreset.MP4_CUSTOM, RenderSettings.EncodingPreset.MKV_LOSSLESS, RenderSettings.EncodingPreset.WEBM_CUSTOM, RenderSettings.EncodingPreset.PNG };
                 int index = java.util.Arrays.asList(formats).indexOf(preset); preset = formats[(index + 1) % formats.length];

@@ -13,7 +13,7 @@ public final class StudioRenderDone extends StudioScreen {
         button(2, 402, 294, 156, "Open output folder"); button(3, 568, 294, 156, "Back to editor");
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(220, 194, 520, 138, file.getName().endsWith(".png") ? "IMAGE EXPORTED" : "VIDEO EXPORTED");
+        panel(220, 194, 520, 138, file.getName().endsWith(".png") ? "Image exported" : "Video exported");
         label(frames + " frames exported successfully.", 236, 226, TEXT);
         label(fontRendererObj.trimStringToWidth(file.getAbsolutePath(), 488), 236, 246, MUTED);
         label("Your shot sequence is saved inside the recording.", 236, 270, MUTED);

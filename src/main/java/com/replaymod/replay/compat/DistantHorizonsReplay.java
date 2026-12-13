@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.replaymod.recording.packet.PacketListener;
 import com.replaymod.replaystudio.replay.ReplayFile;
+import com.replaymod.replaystudio.replay.ReplayMetaData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.World;
 import java.io.*;
@@ -64,6 +65,16 @@ public final class DistantHorizonsReplay {
     private static Map<Integer, String> discover(ReplayFile file) throws IOException {
         Map<Integer, String> found = new HashMap<>();
         if (!available()) return found;
+        File instance = Minecraft.getMinecraft().mcDataDir;
+        ReplayMetaData metadata = file.getMetaData();
+        if (metadata != null && metadata.isSingleplayer()) {
+            // ReplayMod records the integrated server's save folder name in serverName.
+            Map<Integer, File> caches = LodCacheFolders.matchSingleplayer(new File(instance, "saves"), metadata.getServerName());
+            for (Map.Entry<Integer, File> cache : caches.entrySet()) {
+                found.put(cache.getKey(), relativeFolder(cache.getValue()));
+            }
+            return found;
+        }
         com.google.common.base.Optional<InputStream> packets = file.get("recording.tmcpr");
         if (!packets.isPresent()) return found;
         try (InputStream input = packets.get()) {
@@ -71,7 +82,7 @@ public final class DistantHorizonsReplay {
             int id = (Integer) call(registry, "getMessageId", new Class<?>[]{Class.class}, Class.forName("com.seibel.distanthorizons.core.network.messages.base.LevelInitMessage"));
             String channel = (String) Class.forName("com.seibel.distanthorizons.common.AbstractPluginPacketSender").getField("WRAPPER_PACKET_RESOURCE").get(null);
             Map<Integer, Set<String>> identities = RecordedLodKeys.read(input, channel, id);
-            File root = new File(Minecraft.getMinecraft().mcDataDir, "Distant_Horizons_server_data");
+            File root = new File(instance, "Distant_Horizons_server_data");
             for (Map.Entry<Integer, File> match : LodCacheFolders.match(root, identities).entrySet()) {
                 found.put(match.getKey(), relativeFolder(match.getValue()));
             }

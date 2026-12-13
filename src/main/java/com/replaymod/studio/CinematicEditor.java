@@ -22,6 +22,10 @@ import java.util.Locale;
 
 /** A persistent world view with a shot list, inspector and directly scrubbable clocks. */
 public final class CinematicEditor extends StudioScreen {
+    private static final String[] PLAY_ICON = {"#    ", "##   ", "###  ", "#### ", "###  ", "##   ", "#    "};
+    private static final String[] PAUSE_ICON = {"## ##", "## ##", "## ##", "## ##", "## ##", "## ##", "## ##"};
+    private static final String[] STOP_ICON = {"#####", "#####", "#####", "#####", "#####"};
+    private static final int[] TOOLBAR_DIVIDERS = {93, 376, 498, 804};
     private static final int TRACK_LEFT = StudioEditorLayout.TRACK_LEFT, TRACK_HEIGHT = StudioEditorLayout.TRACK_HEIGHT;
     private StudioEditorLayout layout = new StudioEditorLayout(1120, 720);
     private StudioWorkspacePreferences preferences;
@@ -178,13 +182,15 @@ public final class CinematicEditor extends StudioScreen {
             return;
         }
         String[] draft = output == null ? null : new String[]{output.getText(), source.getText(), x.getText(), y.getText(), z.getText(), yaw.getText(), pitch.getText(), roll.getText(), step.getText(), duration.getText()};
-        button(1, 8, 10, 92, "Replay library"); button(2, 108, 10, 100, "Fly camera [Esc]");
-        button(6, 216, 10, 92, "Saved paths"); button(4, 316, 10, 56, "Undo"); button(5, 380, 10, 56, "Redo");
-        button(37, 444, 10, 108, "Auto shots [G]"); button(25, 560, 10, 88, "Markers"); button(24, 656, 10, 88, "Path lines");
-        button(31, 752, 10, 80, "Reset layout"); button(30, 840, 10, 108, "Fullscreen");
-        button(7, canvasWidth - 164, 10, 156, "Export video");
-        button(36, layout.previewLeft + 134, 47, 90, preferences.fillViewer ? "View: Fill" : "View: Fit");
-        button(38, layout.previewLeft + 230, 47, 106, showSamples?"Samples: On":"Samples: Off");
+        button(1, 102, 10, 70, "Library"); button(6, 178, 10, 82, "Saved paths");
+        button(2, 266, 10, 102, "Fly camera [Esc]");
+        button(4, 384, 10, 50, "Undo"); button(5, 440, 10, 50, "Redo");
+        styledButton(37, 506, 10, 104, "Auto shot [G]").highlight(true);
+        button(25, 616, 10, 72, "Markers"); button(24, 694, 10, 102, "Path lines");
+        button(31, 812, 10, 86, "Reset layout"); button(30, 904, 10, 92, "Fullscreen");
+        styledButton(7, canvasWidth - 116, 10, 104, "Export video").highlight(true);
+        button(36, layout.previewLeft + 88, 46, 72, preferences.fillViewer ? "View: Fill" : "View: Fit");
+        styledButton(38, layout.previewLeft + 166, 46, 106, showSamples?"Samples: On":"Samples: Off").highlight(showSamples);
         int left = layout.inspectorLeft + 12, usable = layout.inspectorWidth - 24;
         int column = (usable - 12) / 3, half = (usable - 6) / 2;
         output = field(left, 82, usable - 60, StudioTime.format(cursor)); button(8, left + usable - 54, 81, 54, "Go");
@@ -192,9 +198,9 @@ public final class CinematicEditor extends StudioScreen {
         x = field(left, 170, column, "0"); y = field(left + column + 6, 170, column, "0"); z = field(left + (column + 6) * 2, 170, column, "0");
         yaw = field(left, 212, column, "0"); pitch = field(left + column + 6, 212, column, "0"); roll = field(left + (column + 6) * 2, 212, column, "0");
         button(10, left, 242, half, "Use camera"); button(39, left + half + 6, 242, half, "Edit auto shot");
-        button(11, left, 268, usable, "Apply values / update shot");
+        styledButton(11, left, 268, usable, "Apply values / update shot").highlight(true);
         button(12, left, 294, usable, "Camera move: Smooth");
-        button(13, left, 320, half, "Delete shot"); button(14, left + half + 6, 320, half, "New shot");
+        styledButton(13, left, 320, half, "Delete shot").danger(); button(14, left + half + 6, 320, half, "New shot");
         button(27, left, 348, usable, "Timing / speed..."); button(26, left, 374, usable, "Whole path: normal speed 1x");
         button(23, left, 400, usable, freezeAction ? "New steps: frozen action" : "New steps: advancing action");
         int library = layout.libraryWidth - 24, bottom = layout.timelineTop;
@@ -204,7 +210,8 @@ public final class CinematicEditor extends StudioScreen {
         button(15, 12, bottom - 52, (library - 6) / 2, "Add [I]");
         button(35, 18 + (library - 6) / 2, bottom - 52, (library - 6) / 2, "End [O]");
         button(16, 12, bottom - 26, library, "Next slot + step");
-        button(3, 14, bottom + 12, 112, "Play / pause [Space]"); button(34, 134, bottom + 12, 64, "Stop [K]");
+        styledButton(3, 14, bottom + 12, 112, "Play [Space]").glyph(PLAY_ICON);
+        styledButton(34, 134, bottom + 12, 64, "Stop [K]").glyph(STOP_ICON);
         button(18, canvasWidth - 438, bottom + 12, 52, "Zoom +"); button(19, canvasWidth - 380, bottom + 12, 52, "Zoom -");
         button(28, canvasWidth - 322, bottom + 12, 82, "Fit [Shift+Z]");
         duration = field(canvasWidth - 232, bottom + 13, 110, StudioTime.format(visibleDuration));
@@ -249,75 +256,105 @@ public final class CinematicEditor extends StudioScreen {
         if (replay.isEditorSeeking() && dragTrack == 0 && replay.editorSeekTarget() >= 0) replay.requestEditorSeek(replay.editorSeekTarget(), false, this);
     }
     @Override protected void drawContent(int mouseX, int mouseY, float partialTicks) {
-        drawRect(-1, -1, canvasWidth + 1, canvasHeight + 1, 0xFF0D131A);
+        drawRect(-1, -1, canvasWidth + 1, canvasHeight + 1, StudioPalette.VIEWER);
         if (fullscreenViewer) {
             viewer.draw(layout.viewerArea(true), preferences.fillViewer);
             return;
         }
         panel(0, 0, canvasWidth, 40, "");
-        panel(0, 40, layout.libraryWidth, layout.timelineTop - 40, "SHOT LIBRARY");
-        panel(layout.inspectorLeft, 40, layout.inspectorWidth, layout.timelineTop - 40, selected >= 0 ? "SHOT INSPECTOR" : "NEW SHOT");
-        panel(layout.previewLeft, 40, canvasWidth - layout.previewLeft, layout.timelineTop - 40, "CAMERA VIEWER");
+        label("ReplayMod", 16, 16, TEXT);
+        for (int divider : TOOLBAR_DIVIDERS) drawRect(divider, 12, divider + 1, 28, EDGE);
+        panel(0, 40, layout.libraryWidth, layout.timelineTop - 40, "Shot library");
+        panel(layout.inspectorLeft, 40, layout.inspectorWidth, layout.timelineTop - 40, selected >= 0 ? "Shot inspector" : "New shot");
+        panel(layout.previewLeft, 40, layout.previewRight - layout.previewLeft, layout.timelineTop - 40, "Viewer");
         panel(0, layout.timelineTop, canvasWidth, canvasHeight - layout.timelineTop, "");
+        drawRect(0, layout.timelineTop + 2, canvasWidth, layout.timelineTop + 38, BAR);
         int[] image = layout.viewerArea(false);
-        drawRect(image[0], image[1], image[0] + image[2], image[1] + image[3], 0xFF05080C);
+        drawRect(image[0], image[1], image[0] + image[2], image[1] + image[3], StudioPalette.VIEWER);
         viewer.draw(image, preferences.fillViewer);
-        label(replay.isEditorSeeking() ? replay.isEditorSeekRunning() ? "UPDATING PREVIEW..." : "REWIND ON RELEASE" : pathing.isPreviewPlaying() ? "PLAYING" : "PAUSED", canvasWidth - 138, 52, pathing.isPreviewPlaying() ? 0xFF80D4A3 : MUTED);
+        boolean playing = pathing.isPreviewPlaying();
+        String state = replay.isEditorSeeking() ? replay.isEditorSeekRunning() ? "Updating preview" : "Rewind on release" : playing ? "Playing" : "Paused";
+        int stateX = layout.previewRight - 12 - fontRendererObj.getStringWidth(state);
+        drawRect(stateX - 9, 54, stateX - 5, 58, playing ? ACTION : MUTED);
+        label(state, stateX, 52, playing ? ACTION : MUTED);
         int left = layout.inspectorLeft + 12, usable = layout.inspectorWidth - 24, column = (usable - 12) / 3;
         label("Output time (video)", left, 68, MUTED); label("Replay time (recorded action)", left, 110, MUTED);
         label("X", left, 156, MUTED); label("Y", left + column + 6, 156, MUTED); label("Z", left + (column + 6) * 2, 156, MUTED);
         label("Yaw", left, 198, MUTED); label("Pitch", left + column + 6, 198, MUTED); label("Roll", left + (column + 6) * 2, 198, MUTED);
-        label("Enter: apply | Ctrl+Z: undo", left, 429, MUTED);
+        label("Enter to apply  ·  Ctrl+Z to undo", left, 429, MUTED);
         label("Step (seconds)", 12, layout.timelineTop - 73, MUTED);
         List<Long> times = new ArrayList<>(visibleShotTimes());
         for (int row = 0; row < layout.shotRows && row + listOffset < times.size(); row++) {
             long time = times.get(row + listOffset); int top = 78 + row * 26;
-            drawRect(8, top - 2, layout.libraryWidth - 8, top + 23, time == selected ? 0xFF29425A : 0xFF18232E);
-            label(String.format(Locale.ROOT, "%02d  %s%s", row + listOffset + 1, StudioTime.format(time),timeline().isSpectatorKeyframe(time)?"  FP":""), 14, top, time == selected ? TEXT : MUTED);
+            row(8, top - 2, layout.libraryWidth - 16, 25, row, time == selected, hit(mouseX, mouseY, 8, top - 2, layout.libraryWidth - 16, 25));
+            diamond(18, top + 5, 4, time == selected ? StudioPalette.PLAYHEAD : ACCENT);
+            label(StudioTime.format(time) + (timeline().isSpectatorKeyframe(time) ? "  First person" : ""), 29, top, TEXT);
             Integer stamp = timeline().getTimePath().getValue(TimestampProperty.PROPERTY, time).orElse(null);
-            label(stamp == null ? "Replay: unset" : "Replay " + StudioTime.format(stamp), 22, top + 12, MUTED);
+            label(stamp == null ? "Replay: unset" : "Replay " + StudioTime.format(stamp), 29, top + 12, MUTED);
         }
         if (times.isEmpty()) {
-            label("1. Fly to start [Esc]", 12, 84, TEXT); label("2. I: capture start", 12, 104, TEXT);
-            label("3. Fly to end, press O", 12, 124, TEXT); label("4. T: play and export", 12, 144, TEXT);
+            label("No shots yet", 12, 84, TEXT);
+            label("Esc to fly the camera", 12, 103, MUTED);
+            label("I to capture a start", 12, 119, MUTED);
+            label("O to capture an end", 12, 135, MUTED);
+            label("T to return to the editor", 12, 151, MUTED);
         }
         ShotTiming.Span active = activeSpan();
-        label("VIDEO " + StudioTime.format(cursor), 210, layout.timelineTop + 18, TEXT);
-        label(active == null ? "Capture two shots" : active.rateLabel(), 380, layout.timelineTop + 18, ACCENT);
-        label("REPLAY", 14, layout.replayTop + 18, MUTED); label("CAMERA", 14, layout.videoTop + 18, ACCENT);
+        drawRect(210, layout.timelineTop + 12, 362, layout.timelineTop + 32, INSET);
+        label("Output  " + StudioTime.format(cursor), 219, layout.timelineTop + 18, StudioPalette.PLAYHEAD);
+        if (active != null) label(active.rateLabel(), 378, layout.timelineTop + 18, ACCENT);
+        trackHeader(layout.replayTop, "Replay", ACTION);
+        trackHeader(layout.videoTop, "Camera", ACCENT);
         drawTrack(TRACK_LEFT, layout.replayTop, layout.trackWidth, TRACK_HEIGHT, sourceStart, sourceDuration, pendingSeek >= 0 ? pendingSeek : replay.isEditorSeeking() ? Math.max(0, replay.editorSeekTarget()) : replay.getReplaySender().currentTimeStamp(), false);
         drawTrack(TRACK_LEFT, layout.videoTop, layout.trackWidth, TRACK_HEIGHT, visibleStart, visibleDuration, cursor, true);
         drawTimeMapping(active, mouseX, mouseY);
         if (layout.laneBottom > layout.videoTop + TRACK_HEIGHT + 4) {
-            drawRect(TRACK_LEFT, layout.videoTop + TRACK_HEIGHT + 2, TRACK_LEFT + layout.trackWidth, layout.laneBottom, 0xFF131F2A);
+            drawRect(TRACK_LEFT, layout.videoTop + TRACK_HEIGHT + 2, TRACK_LEFT + layout.trackWidth, layout.laneBottom, INSET);
             for (ShotTiming.Span span : timing().spans()) {
                 int from = TimelineGraphics.pixel(span.start, visibleStart, visibleDuration, TRACK_LEFT, layout.trackWidth), to = TimelineGraphics.pixel(span.end, visibleStart, visibleDuration, TRACK_LEFT, layout.trackWidth);
                 if (to <= from) continue;
-                drawRect(from, layout.videoTop + TRACK_HEIGHT + 4, to, layout.laneBottom - 2, span == active || active != null && span.start == active.start ? 0xFF365E7E : 0xFF233D52);
+                int color = active != null && span.start == active.start ? StudioPalette.PRIMARY : StudioPalette.SELECTED;
+                drawRect(from, layout.videoTop + TRACK_HEIGHT + 4, to, layout.laneBottom - 2, color);
+                drawRect(from, layout.videoTop + TRACK_HEIGHT + 4, to, layout.videoTop + TRACK_HEIGHT + 5, ACCENT);
                 if (to - from > 100 && layout.laneBottom >= layout.videoTop + TRACK_HEIGHT + 18) label(span.rateLabel(), from + 6, layout.videoTop + TRACK_HEIGHT + 9, TEXT);
             }
         }
         drawOverview();
-        label("Drag lane: pan | Ruler: scrub | Keys: move | Green range: slide action | Ctrl+wheel: zoom | Middle-drag: pan", 14, canvasHeight - 14, MUTED);
+        label("Ruler: scrub  ·  Keyframe: move  ·  Replay range: slide  ·  Ctrl+wheel: zoom  ·  Middle-drag: pan", 14, canvasHeight - 14, MUTED);
         int hover = layout.splitter(mouseX, mouseY);
         drawRect(layout.libraryWidth, 40, layout.libraryWidth + 4, layout.timelineTop, hover == 1 || dragSplitter == 1 ? ACCENT : EDGE);
-        drawRect(layout.previewLeft - 4, 40, layout.previewLeft, layout.timelineTop, hover == 2 || dragSplitter == 2 ? ACCENT : EDGE);
+        drawRect(layout.previewRight, 40, layout.inspectorLeft, layout.timelineTop, hover == 2 || dragSplitter == 2 ? ACCENT : StudioPalette.VIEWER);
         drawRect(0, layout.timelineTop - 2, canvasWidth, layout.timelineTop + 2, hover == 3 || dragSplitter == 3 ? ACCENT : EDGE);
         boolean seeking = seekInProgress();
         for (Object value : buttonList) {
             net.minecraft.client.gui.GuiButton button = (net.minecraft.client.gui.GuiButton) value;
             if (button.id == 15 || button.id == 35) { button.enabled = !seeking; button.displayString = seeking ? "Updating..." : button.id == 15 ? "Add [I]" : "End [O]"; }
             if (button.id == 2 || button.id == 3 || button.id == 7 || button.id == 22) button.enabled = !seeking;
-            if (button.id == 3) button.displayString = pathing.isPreviewPlaying() ? "Pause [Space]" : "Play [Space]";
+            if (button.id == 3) {
+                button.displayString = playing ? "Pause [Space]" : "Play [Space]";
+                if (button instanceof FlatButton) ((FlatButton) button).glyph(playing ? PAUSE_ICON : PLAY_ICON).highlight(playing);
+            }
             if (button.id == 24) button.displayString = "Path lines: " + (mod.getCore().getSettingsRegistry().get(com.replaymod.simplepathing.Setting.PATH_PREVIEW) ? "On" : "Off");
+        }
+    }
+    private void trackHeader(int top, String name, int color) {
+        drawRect(12, top, TRACK_LEFT - 4, top + TRACK_HEIGHT, BAR);
+        drawRect(12, top, 14, top + TRACK_HEIGHT, color);
+        label(name, 23, top + 18, TEXT);
+    }
+    private void diamond(int x, int y, int radius, int color) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            int half = radius - Math.abs(dy);
+            drawRect(x - half, y + dy, x + half + 1, y + dy + 1, color);
         }
     }
     private long overviewDuration() { return Math.max(visibleStart + visibleDuration, Math.max(10000, model().times().isEmpty() ? 0 : model().times().last() + 1000)); }
     private void drawOverview() {
-        drawRect(TRACK_LEFT, layout.panTop, TRACK_LEFT + layout.trackWidth, layout.panTop + 12, 0xFF1B2835);
+        drawRect(TRACK_LEFT, layout.panTop, TRACK_LEFT + layout.trackWidth, layout.panTop + 12, INSET);
         int from = TimelineGraphics.pixel(visibleStart, 0, overviewDuration(), TRACK_LEFT, layout.trackWidth), to = TimelineGraphics.pixel(visibleStart + visibleDuration, 0, overviewDuration(), TRACK_LEFT, layout.trackWidth);
-        drawRect(from, layout.panTop + 1, Math.max(from + 6, to), layout.panTop + 11, ACCENT);
-        label("VIEW", 14, layout.panTop + 2, MUTED);
+        drawRect(from, layout.panTop + 2, Math.max(from + 6, to), layout.panTop + 10, StudioPalette.PRIMARY_HOVER);
+        drawRect(from, layout.panTop + 2, from + 2, layout.panTop + 10, ACCENT);
+        label("Overview", 14, layout.panTop + 2, MUTED);
     }
     private void previewTypedPose() {
         if (pathing.isPreviewPlaying() || !(x.isFocused() || y.isFocused() || z.isFocused() || yaw.isFocused() || pitch.isFocused() || roll.isFocused())) return;
@@ -347,27 +384,36 @@ public final class CinematicEditor extends StudioScreen {
         else { visibleStart = start; visibleDuration = span; followPlayhead = false; duration.setText(StudioTime.format(span)); }
     }
     private void drawTrack(int left, int top, int width, int height, long start, long range, long playhead, boolean shots) {
-        drawRect(left, top, left + width, top + height, 0xFF1B2835);
+        drawRect(left, top, left + width, top + height, INSET);
+        drawRect(left, top, left + width, top + 15, BAR);
+        drawRect(left, top + 15, left + width, top + 16, EDGE);
         ShotTiming.Span active = activeSpan();
         if (active != null) {
             int from = TimelineGraphics.pixel(shots ? active.start : active.sourceStart, start, range, left, width);
             int to = TimelineGraphics.pixel(shots ? active.end : active.sourceEnd, start, range, left, width);
-            drawRect(from, top + 16, Math.max(from + 1, to), top + height, shots ? 0x8029425A : 0x80395A48);
+            drawRect(from, top + 16, Math.max(from + 1, to), top + height, shots ? StudioPalette.SELECTED : StudioPalette.ACTION_FILL);
         }
         for (int i = 0; i <= 8; i++) {
             int px = left + i * width / 8;
             drawRect(px, top + 15, px + 1, top + height, EDGE);
-            label(StudioTime.format(start + range * i / 8), Math.min(px + 2, left + width - 44), top + 2, MUTED);
+            String time = StudioTime.format(start + range * i / 8);
+            label(time, Math.min(px + 4, left + width - fontRendererObj.getStringWidth(time) - 4), top + 3, MUTED);
+            if (i < 8) {
+                for (int tick = 1; tick < 4; tick++) {
+                    int subdivision = left + (i * 4 + tick) * width / 32;
+                    drawRect(subdivision, top + 12, subdivision + 1, top + 15, EDGE);
+                }
+            }
         }
         if (shots) for (long time : visibleShotTimes()) {
             if (time < start || time > start + range) continue;
             int px = left + (int) ((time - start) * width / range);
-            drawRect(px - 3, top + 20, px + 4, top + height, time == selected ? 0xFFFFCB82 : ACCENT);
+            diamond(px, top + 28, 5, time == selected ? StudioPalette.PLAYHEAD : ACCENT);
         }
         if (!shots && markers != null) for (com.replaymod.replaystudio.data.Marker marker : markers) {
             if (marker.getTime() < start || marker.getTime() > start + range) continue;
             int mx = TimelineGraphics.pixel(marker.getTime(), start, range, left, width);
-            drawRect(mx - 2, top + height - 6, mx + 3, top + height, 0xFF80E080);
+            drawRect(mx - 2, top + height - 6, mx + 3, top + height, ACTION);
         }
         java.util.Set<Long> clockKeys=!shots && !showSamples?visibleShotTimes():null;
         if (!shots) for (Keyframe key : timeline().getTimePath().getKeyframes()) {
@@ -379,10 +425,13 @@ public final class CinematicEditor extends StudioScreen {
             });
         }
         int px = left + (int) ((playhead - start) * width / Math.max(1, range));
-        if (px >= left && px <= left + width) drawRect(px, top, px + 2, top + height, 0xFFFFCB82);
+        if (px >= left && px <= left + width) {
+            drawRect(px, top + 15, px + 1, top + height, StudioPalette.PLAYHEAD);
+            drawRect(px - 3, top + 11, px + 4, top + 15, StudioPalette.PLAYHEAD);
+        }
         if (shots && dragKey >= 0 && actuallyDragging) {
             int dx = left + (int) ((dragTarget - start) * width / range);
-            drawRect(dx, top, dx + 2, top + height, 0xFF80E080);
+            drawRect(dx, top, dx + 2, top + height, ACTION);
         }
     }
     private void drawTimeMapping(ShotTiming.Span span, int mouseX, int mouseY) {
@@ -394,8 +443,8 @@ public final class CinematicEditor extends StudioScreen {
         boolean hover = hit(mouseX, mouseY, TRACK_LEFT, layout.replayTop + 16, layout.trackWidth, TRACK_HEIGHT - 16)
                 && TimelineGraphics.rangeHandle(mouseX, sourceIn, sourceOut, false) >= 0;
         drawRect(sourceIn, layout.replayTop + 16, Math.max(sourceIn + 1, sourceOut), layout.replayTop + TRACK_HEIGHT,
-                hover || rangeHandle == 2 ? 0xA059996A : 0x50395A48);
-        if (sourceOut - sourceIn > 120) label(rangeHandle == 2 ? "Sliding action" : "Drag action", sourceIn + 10, layout.replayTop + 25, hover ? TEXT : 0xFFACD8B8);
+                hover || rangeHandle == 2 ? 0xA05D9E88 : 0x503D7D6B);
+        if (sourceOut - sourceIn > 120) label(rangeHandle == 2 ? "Sliding action" : "Drag action", sourceIn + 10, layout.replayTop + 25, hover ? TEXT : ACTION);
         TimelineGraphics.connect(sourceIn, sourceOut, layout.replayTop + TRACK_HEIGHT, videoIn, videoOut, layout.videoTop);
         if (span.sourceStart >= sourceStart && span.sourceStart <= sourceStart + sourceDuration) drawRect(sourceIn - 2, layout.replayTop + 16, sourceIn + 2, layout.replayTop + TRACK_HEIGHT + 2, TimelineGraphics.RANGE);
         if (span.sourceEnd >= sourceStart && span.sourceEnd <= sourceStart + sourceDuration) drawRect(sourceOut - 2, layout.replayTop + 16, sourceOut + 2, layout.replayTop + TRACK_HEIGHT + 2, TimelineGraphics.RANGE);
@@ -474,7 +523,7 @@ public final class CinematicEditor extends StudioScreen {
     @Override protected void dragged(int mx, int my, int button) {
         if (dragSplitter != 0 && button == 0) {
             if (dragSplitter == 1) preferences.library = mx / (double) canvasWidth;
-            if (dragSplitter == 2) preferences.inspector = (mx - layout.inspectorLeft) / (double) canvasWidth;
+            if (dragSplitter == 2) preferences.inspector = (canvasWidth - mx - 4) / (double) canvasWidth;
             if (dragSplitter == 3) preferences.timeline = 1 - my / (double) canvasHeight;
             relayout(); return;
         }

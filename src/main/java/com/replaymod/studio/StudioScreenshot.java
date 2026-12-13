@@ -25,11 +25,11 @@ public final class StudioScreenshot extends StudioScreen {
         button(1, 750, 225, 100, "Browse...");
         button(2, 170, 280, 400, "Rendering: " + method);
         button(3, 590, 280, 260, "Name tags: " + (tags ? "On" : "Off"));
-        button(4, 170, 378, 240, "Back to editor"); button(5, 610, 378, 240, "Save screenshot");
+        button(4, 170, 378, 240, "Back to editor"); styledButton(5, 610, 378, 240, "Save screenshot").highlight(true);
     }
     private void remember() { widthValue = resolutionX.getText(); heightValue = resolutionY.getText(); outputValue = output.getText(); }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        drawRect(0, 0, 960, 540, 0xB0101720); panel(140, 74, 740, 370, "EXPORT STILL IMAGE");
+        drawRect(0, 0, 960, 540, SCRIM); panel(140, 74, 740, 370, "Export still image");
         label("Width", 170, 136, MUTED); label("Height", 330, 136, MUTED); label("PNG output filename", 170, 206, MUTED);
         label("Capture the current camera and replay moment without a camera path.", 170, 330, MUTED);
     }

@@ -15,4 +15,11 @@ public class StudioTimeTest {
             try { StudioTime.parse(input); fail(input); } catch (IllegalArgumentException expected) { }
         }
     }
+    @Test public void renderDurationsUseWholeSecondsMinutesAndHours() {
+        assertEquals("59s", StudioTime.formatDuration(59999));
+        assertEquals("1m 0s", StudioTime.formatDuration(60000));
+        assertEquals("8m 30s", StudioTime.formatDuration(510000));
+        assertEquals("1h 0m 0s", StudioTime.formatDuration(3600000));
+        assertEquals("1h 12m 5s", StudioTime.formatDuration(4325000));
+    }
 }

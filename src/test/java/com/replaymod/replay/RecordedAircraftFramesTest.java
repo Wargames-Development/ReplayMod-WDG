@@ -171,6 +171,17 @@ public class RecordedAircraftFramesTest {
             previous=actual;
         }
     }
+    @Test public void visibilityMatchRequiresACurrentRecordedBodyPosition() throws Exception {
+        RecordedAircraftFrames frames = read(sample(1000, PLANE, 0, 0, 0, 0, false),
+                sample(1100, PLANE, 10, 0, 0, 0, false));
+        Pose body = at(frames, 1050);
+        assertTrue(frames.matchesPosition(1050, body.x, body.y, body.z));
+        assertFalse(frames.matchesPosition(1050, body.x + 0.5, body.y, body.z));
+        assertFalse(frames.matchesPosition(2000, body.x, body.y, body.z));
+        RecordedAircraftFrames destroyed = read(sample(1000, PLANE, 0, 0, 0, 0, true));
+        assertFalse(destroyed.matchesPosition(1000, 0, body.y, body.z));
+    }
+
     @Test public void gapsDestructionIdentityReuseAndOtherVehicleTypesKeepNativeBehaviour() throws Exception {
         RecordedAircraftFrames frames=read(sample(1000,PLANE,0,0,0,0,false),sample(1100,REUSED_ID,1,0,0,0,false),sample(1200,PLANE,2,0,0,0,false));
         assertNull(at(frames,1150)); assertNull(frames.at(REUSED_ID,TYPE,"f16",1000));

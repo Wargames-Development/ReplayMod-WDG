@@ -37,4 +37,15 @@ public class ReplayModLateMixinsTest {
         for(JsonElement mixin:config("mixins.replay.replaymod.json").getAsJsonArray("client"))
             assertNotEquals("MixinFMURSoundClock_FMUR",mixin.getAsString());
     }
+    @Test public void profileHudHookIsSelectedOnlyWhenWGQOLIsLoaded() {
+        assertEquals(Collections.singletonList("MixinWGQOLProfileHud"),
+                ReplayModLateMixins.clientMixins(Collections.singleton("wgqol")));
+        assertFalse(ReplayModLateMixins.clientMixins(Collections.emptySet()).contains("MixinWGQOLProfileHud"));
+    }
+    @Test public void aircraftVisibilityHookRequiresDistantHorizonsAndMchr() {
+        String hook = "MixinDhReplayAircraftVisibility";
+        assertTrue(ReplayModLateMixins.clientMixins(new HashSet<>(Arrays.asList("distanthorizons", "mcheli"))).contains(hook));
+        assertFalse(ReplayModLateMixins.clientMixins(Collections.singleton("distanthorizons")).contains(hook));
+        assertFalse(ReplayModLateMixins.clientMixins(Collections.singleton("mcheli")).contains(hook));
+    }
 }

@@ -20,14 +20,15 @@ public final class StudioSettings extends StudioScreen {
             SettingsRegistry.SettingKey<?> key = options.get(page * 12 + i);
             Object value = registry.get(key);
             String display = value instanceof Boolean ? ((Boolean) value ? "On" : "Off") : I18n.format(String.valueOf(value));
-            button(i, 100, 90 + i * 28, 760, I18n.format(key.getDisplayString()) + ": " + display);
+            styledButton(i, 100, 90 + i * 28, 760, I18n.format(key.getDisplayString()) + ": " + display)
+                    .highlight(Boolean.TRUE.equals(value));
         }
         button(90, 100, 456, 120, "Previous"); button(91, 230, 456, 120, "Next"); button(92, 740, 456, 120, "Done");
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        drawRect(0, 0, 960, 540, 0xC0101720);
-        panel(80, 36, 800, 464, "REPLAY SETTINGS");
-        label("Click an option to change it. Settings save immediately.", 100, 64, MUTED);
+        drawRect(0, 0, 960, 540, SCRIM);
+        panel(80, 36, 800, 464, "Replay settings");
+        label("Settings save immediately.", 100, 72, MUTED);
     }
     @SuppressWarnings({"unchecked", "rawtypes"})
     @Override protected void activate(int id) {

@@ -20,23 +20,26 @@ public final class StudioMarkers extends StudioScreen {
     @Override protected void build() {
         name = field(530, 132, 310, name != null ? name.getText() : selected == null || selected.getName() == null ? "Scene marker" : selected.getName());
         time = field(530, 190, 310, time != null ? time.getText() : StudioTime.format(selected == null ? replay.getReplaySender().currentTimeStamp() : selected.getTime()));
-        button(1, 530, 232, 310, "Save marker at current camera");
+        styledButton(1, 530, 232, 310, "Save marker at current camera").highlight(true);
         button(2, 530, 264, 310, "Update name / replay time");
         button(3, 530, 296, 310, "Go to selected marker");
-        button(4, 530, 328, 310, "Delete selected marker");
+        styledButton(4, 530, 328, 310, "Delete selected marker").danger();
         button(5, 530, 370, 310, "New marker");
         button(6, 110, 450, 110, "Previous"); button(7, 230, 450, 110, "Next"); button(8, 700, 450, 140, "Back");
         markers = new ArrayList<>(replay.getOverlay().timeline.getStudioMarkers()); markers.sort(Comparator.comparingInt(Marker::getTime));
         offset = Math.min(offset, Math.max(0, markers.size() - 1));
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(90, 40, 770, 460, "SCENE MARKERS");
-        label("Bookmark an event or camera view. Markers do not change the cinematic path.", 110, 76, MUTED);
+        panel(90, 40, 770, 460, "Scene markers");
+        section("Replay time     Marker", 110, 86, 400);
+        drawRect(519, 86, 520, 420, EDGE);
         label("Name", 530, 114, MUTED); label("Replay time", 530, 172, MUTED);
         for (int i = 0; i < 13 && offset + i < markers.size(); i++) {
             Marker marker = markers.get(offset + i);
-            drawRect(110, 104 + i * 24, 510, 126 + i * 24, marker.equals(selected) ? 0xFF29425A : 0x801B2835);
-            label(fontRendererObj.trimStringToWidth(StudioTime.format(marker.getTime()) + "   " + (marker.getName() == null ? "Marker" : marker.getName()), 380), 120, 111 + i * 24, TEXT);
+            int top = 104 + i * 24;
+            row(110, top, 400, 22, i, marker.equals(selected), hit(x, y, 110, top, 400, 22));
+            label(StudioTime.format(marker.getTime()), 120, top + 7, ACTION);
+            label(fontRendererObj.trimStringToWidth(marker.getName() == null ? "Marker" : marker.getName(), 306), 192, top + 7, TEXT);
         }
     }
     @Override protected void clicked(int x, int y, int button) {

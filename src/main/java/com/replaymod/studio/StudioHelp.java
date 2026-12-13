@@ -87,6 +87,7 @@ final class StudioHelp {
         if (screen.equals("StudioExport")) switch (id) {
             case 1: return "Show resolution, frame rate, output and image settings.\nExample: use the 1080p preset for a standard video.";
             case 2: return "Show encoder, camera export and panoramic settings.\nExample: browse to FFmpeg if it was installed in a custom location.";
+            case 3: return "Choose a destination folder and keep the current output name.";
             case 4: return "Cycle the output encoding format.\nExample: choose a video format for playback or PNG for an image sequence.";
             case 5: return "Cycle rendering modes, such as a normal camera view or panoramic output.\nExample: use the normal view for a conventional follow shot.";
             case 6: return "Toggle player name tags in the exported video.\nExample: turn Off for clean cinematic footage.";
@@ -147,7 +148,8 @@ final class StudioHelp {
         if (screen.equals("StudioFilePicker")) switch (id) {
             case 1: return "Open the folder path entered above.\nExample: paste your Videos folder path and click Go.";
             case 2: return "Move up to the parent folder.";
-            case 6: return "Use the current folder and entered filename.\nExample: enter takeoff.mp4, then choose the file to return to export settings.";
+            case 6: return title.equals("Choose folder") ? "Use this folder for the export."
+                    : "Use the current folder and entered filename.\nExample: enter takeoff.mp4, then choose the file to return to export settings.";
         }
         if (screen.equals("StudioLodSources") && id == 4) return "Save the selected terrain-cache mapping and open the replay.\nExample: select the matching original world's cache for each dimension first.";
         if (screen.equals("StudioSettings") && id < 12) return "Change this setting and save it immediately.\nExample: click an On/Off option to toggle it; click a choice to cycle its values. Other settings require their dedicated editor.";
@@ -226,7 +228,7 @@ final class StudioHelp {
             "Video height\nOutput height in pixels. Example: 1080 for Full HD.",
             "Frames per second\nNumber of exported frames per second. Example: 60 for smoother motion or 30 for a smaller render.",
             "Bitrate\nVideo bitrate in megabits per second for formats that use it. Example: higher values generally improve quality and increase file size.",
-            "Output path\nFull destination path, or image-sequence folder when using PNG output. Example: use Browse to choose the folder.",
+            "Output path\nFull destination path, or image-sequence folder when using PNG output. Use the folder icon to change the destination.",
             "Output file name\nClick to select the name and type a replacement. Example: Takeoff. Leave off .mp4; the Format control chooses the extension for the rendered file. The parent folder stays unchanged."};
         return index >= 0 && index < help.length ? help[index] : null;
     }

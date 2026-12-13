@@ -11,10 +11,14 @@ import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Native Minecraft controls with WGMap's flat blue-gray visual language. */
+/** Native input and drawing shared by the replay editing screens. */
 public abstract class StudioScreen extends GuiScreen {
-    protected static final int PANEL = 0xEE111B24, EDGE = 0xFF4E6478;
-    protected static final int ACCENT = 0xFF79A9CF, TEXT = 0xFFE4EDF4, MUTED = 0xFF9BB0C1;
+    protected static final int PANEL = StudioPalette.SURFACE, EDGE = StudioPalette.EDGE;
+    protected static final int ACCENT = StudioPalette.ACCENT, TEXT = StudioPalette.TEXT, MUTED = StudioPalette.MUTED;
+    protected static final int BACKGROUND = StudioPalette.BACKGROUND, INSET = StudioPalette.INSET;
+    protected static final int BAR = StudioPalette.BAR, ACTION = StudioPalette.ACTION;
+    protected static final int WARNING = StudioPalette.WARNING, DANGER = StudioPalette.DANGER;
+    protected static final int SCRIM = 0xD0151419;
     protected final List<GuiTextField> fields = new ArrayList<>();
     protected int canvasWidth = 960, canvasHeight = 540;
     private StudioViewport viewport;
@@ -89,8 +93,9 @@ public abstract class StudioScreen extends GuiScreen {
         int left = viewport.left;
         List<String> lines = fontRendererObj.listFormattedStringToWidth(message, canvasWidth - left - 40);
         int count = Math.min(3, lines.size()), top = canvasHeight - count * 11 - 8;
-        drawRect(left + 10, top - 4, canvasWidth - 10, canvasHeight - 3, 0xFA111B24);
-        for (int i = 0; i < count; i++) label(lines.get(i), left + 20, top + i * 11, 0xFFFFCB82);
+        drawRect(left + 10, top - 4, canvasWidth - 10, canvasHeight - 3, PANEL);
+        drawRect(left + 10, top - 4, left + 12, canvasHeight - 3, WARNING);
+        for (int i = 0; i < count; i++) label(lines.get(i), left + 20, top + i * 11, WARNING);
     }
     // Resolve help using the same logical coordinates as clicks, including
     // disabled controls so their requirements can still be explained.
@@ -130,8 +135,8 @@ public abstract class StudioScreen extends GuiScreen {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_DEPTH_TEST); GL11.glDisable(GL11.GL_LIGHTING);
-            drawRect(box[0], box[1], box[0] + box[2], box[1] + box[3], ACCENT);
-            drawRect(box[0] + 1, box[1] + 1, box[0] + box[2] - 1, box[1] + box[3] - 1, 0xFF111B24);
+            drawRect(box[0], box[1], box[0] + box[2], box[1] + box[3], EDGE);
+            drawRect(box[0] + 1, box[1] + 1, box[0] + box[2] - 1, box[1] + box[3] - 1, INSET);
             for (int i = 0; i < lines.size(); i++) label(lines.get(i), box[0] + 8, box[1] + 7 + i * 11, i == 0 ? ACCENT : TEXT);
         } finally { GL11.glPopAttrib(); }
     }
@@ -194,7 +199,10 @@ public abstract class StudioScreen extends GuiScreen {
     @Override public void updateScreen() { for (GuiTextField field : fields) field.updateCursorCounter(); }
     @Override public void onGuiClosed() { heldCanvasButton = -1; cancelledDrag(); Keyboard.enableRepeatEvents(false); }
     protected GuiTextField field(int x, int y, int w, String value) {
-        GuiTextField result = new GuiTextField(fontRendererObj, x, y, w, 18);
+        return field(x, y, w, value, "");
+    }
+    protected GuiTextField field(int x, int y, int w, String value, String placeholder) {
+        GuiTextField result = new StudioField(fontRendererObj, x, y, w, placeholder);
         result.setMaxStringLength(1024);
         result.setTextColor(TEXT);
         result.setText(value);
@@ -202,9 +210,50 @@ public abstract class StudioScreen extends GuiScreen {
         return result;
     }
     protected GuiButton button(int id, int x, int y, int w, String title) {
-        GuiButton result = new FlatButton(id, x, y, w, 20, title);
+        return styledButton(id, x, y, w, title);
+    }
+    protected FlatButton styledButton(int id, int x, int y, int w, String title) {
+        FlatButton result = new FlatButton(id, x, y, w, 20, title);
         buttonList.add(result);
         return result;
+    }
+    private static final class StudioField extends GuiTextField {
+        private final net.minecraft.client.gui.FontRenderer font;
+        private final String placeholder;
+
+        StudioField(net.minecraft.client.gui.FontRenderer font, int x, int y, int width, String placeholder) {
+            super(font, x, y, width, 18);
+            this.font = font;
+            this.placeholder = placeholder;
+            setDisabledTextColour(StudioPalette.DISABLED);
+        }
+
+        @Override public void drawTextBox() {
+            if (!getVisible()) return;
+            if (!getEnableBackgroundDrawing()) {
+                super.drawTextBox();
+                return;
+            }
+            drawRect(xPosition, yPosition, xPosition + width, yPosition + height, isFocused() ? ACCENT : EDGE);
+            drawRect(xPosition + 1, yPosition + 1, xPosition + width - 1, yPosition + height - 1, INSET);
+            // Draw the native text, caret and selection at the same inset used by its input handlers.
+            int insetY = (height - 8) / 2;
+            setEnableBackgroundDrawing(false);
+            xPosition += 4;
+            yPosition += insetY;
+            width -= 8;
+            try {
+                super.drawTextBox();
+                if (getText().isEmpty() && !isFocused() && !placeholder.isEmpty()) {
+                    font.drawString(font.trimStringToWidth(placeholder, width), xPosition, yPosition, MUTED);
+                }
+            } finally {
+                width += 8;
+                yPosition -= insetY;
+                xPosition -= 4;
+                setEnableBackgroundDrawing(true);
+            }
+        }
     }
     protected GuiButton checkBox(int id, int x, int y, int w, String title, boolean checked) {
         GuiButton result=new CheckBox(id,x,y,w,title,checked);
@@ -219,30 +268,77 @@ public abstract class StudioScreen extends GuiScreen {
         @Override public void drawButton(Minecraft mc,int x,int y) {
             if (!visible) return;
             boolean hover=enabled && x>=xPosition && x<xPosition+width && y>=yPosition && y<yPosition+height;
-            drawRect(xPosition,yPosition+3,xPosition+14,yPosition+17,hover ? ACCENT : EDGE);
-            drawRect(xPosition+1,yPosition+4,xPosition+13,yPosition+16,0xFF111B24);
-            if (checked) mc.fontRendererObj.drawString("x",xPosition+4,yPosition+6,ACCENT);
+            drawRect(xPosition,yPosition+3,xPosition+14,yPosition+17,hover || checked ? ACCENT : EDGE);
+            drawRect(xPosition+1,yPosition+4,xPosition+13,yPosition+16,checked ? StudioPalette.PRIMARY : INSET);
+            if (checked) {
+                drawRect(xPosition+3,yPosition+9,xPosition+5,yPosition+11,TEXT);
+                drawRect(xPosition+5,yPosition+10,xPosition+7,yPosition+12,TEXT);
+                drawRect(xPosition+7,yPosition+8,xPosition+9,yPosition+10,TEXT);
+                drawRect(xPosition+9,yPosition+6,xPosition+11,yPosition+8,TEXT);
+            }
             mc.fontRendererObj.drawString(mc.fontRendererObj.trimStringToWidth(displayString,width-22),xPosition+22,yPosition+6,enabled ? TEXT : MUTED);
         }
     }
     protected void label(String text, int x, int y, int color) { fontRendererObj.drawString(text, x, y, color); }
     protected void panel(int x, int y, int w, int h, String title) {
         drawRect(x, y, x + w, y + h, PANEL);
-        drawRect(x, y, x + w, y + 2, ACCENT);
-        if (!title.isEmpty()) label(title, x + 10, y + 10, TEXT);
+        drawRect(x, y, x + w, y + 1, EDGE);
+        drawRect(x, y + h - 1, x + w, y + h, EDGE);
+        if (!title.isEmpty()) {
+            drawRect(x, y + 1, x + w, y + 27, BAR);
+            drawRect(x, y + 27, x + w, y + 28, EDGE);
+            drawRect(x + 10, y + 10, x + 13, y + 18, ACCENT);
+            label(fontRendererObj.trimStringToWidth(title, w - 32), x + 20, y + 10, TEXT);
+        }
+    }
+    protected void row(int x, int y, int w, int h, int index, boolean selected, boolean hover) {
+        int color = selected ? StudioPalette.SELECTED : hover ? StudioPalette.HOVER
+                : index % 2 == 0 ? StudioPalette.ROW : StudioPalette.ROW_ALT;
+        drawRect(x, y, x + w, y + h, color);
+        if (selected) drawRect(x, y, x + 2, y + h, ACCENT);
+    }
+    protected void section(String title, int x, int y, int width) {
+        drawRect(x, y, x + width, y + 15, BAR);
+        label(fontRendererObj.trimStringToWidth(title, width - 10), x + 5, y + 4, MUTED);
     }
     protected boolean hit(int x, int y, int left, int top, int w, int h) {
         return x >= left && x < left + w && y >= top && y < top + h;
     }
     public static final class FlatButton extends GuiButton {
+        private boolean highlighted;
+        private boolean destructive;
+        private boolean iconOnly;
+        private String[] glyph;
+
         public FlatButton(int id, int x, int y, int w, int h, String title) { super(id, x, y, w, h, title); }
+        public FlatButton highlight(boolean value) { highlighted = value; return this; }
+        public FlatButton danger() { destructive = true; return this; }
+        FlatButton glyph(String... pixels) { glyph = pixels; return this; }
+        FlatButton icon(String... pixels) { iconOnly = true; return glyph(pixels); }
+
         @Override public void drawButton(Minecraft mc, int x, int y) {
             if (!visible) return;
             boolean hover = enabled && x >= xPosition && x < xPosition + width && y >= yPosition && y < yPosition + height;
-            drawRect(xPosition, yPosition, xPosition + width, yPosition + height, hover ? 0xFF7199BA : EDGE);
-            drawRect(xPosition + 1, yPosition + 1, xPosition + width - 1, yPosition + height - 1, hover ? 0xFF466586 : 0xF01B2835);
-            String title = mc.fontRendererObj.trimStringToWidth(displayString, width - 8);
-            drawCenteredString(mc.fontRendererObj, title, xPosition + width / 2, yPosition + (height - 8) / 2, enabled ? TEXT : 0xFF81909B);
+            int fill = hover ? StudioPalette.HOVER : BAR;
+            if (highlighted) fill = hover ? StudioPalette.PRIMARY_HOVER : StudioPalette.PRIMARY;
+            if (!enabled) fill = INSET;
+            int border = hover ? destructive ? DANGER : ACCENT : highlighted && enabled ? StudioPalette.PRIMARY_HOVER : EDGE;
+            drawRect(xPosition + 1, yPosition, xPosition + width - 1, yPosition + height, border);
+            drawRect(xPosition, yPosition + 1, xPosition + width, yPosition + height - 1, border);
+            drawRect(xPosition + 1, yPosition + 1, xPosition + width - 1, yPosition + height - 1, fill);
+            int color = !enabled ? StudioPalette.DISABLED : destructive ? DANGER : TEXT;
+            int iconWidth = glyph == null ? 0 : glyph[0].length() + (iconOnly ? 0 : 5);
+            String title = iconOnly ? "" : mc.fontRendererObj.trimStringToWidth(displayString, Math.max(0, width - 8 - iconWidth));
+            int left = xPosition + (width - mc.fontRendererObj.getStringWidth(title) - iconWidth) / 2;
+            if (glyph != null) {
+                int top = yPosition + (height - glyph.length) / 2;
+                for (int row = 0; row < glyph.length; row++) {
+                    for (int column = 0; column < glyph[row].length(); column++) {
+                        if (glyph[row].charAt(column) == '#') drawRect(left + column, top + row, left + column + 1, top + row + 1, color);
+                    }
+                }
+            }
+            mc.fontRendererObj.drawString(title, left + iconWidth, yPosition + (height - 8) / 2, color);
         }
     }
 }

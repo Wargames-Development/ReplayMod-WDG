@@ -24,13 +24,13 @@ public final class StudioPaths extends StudioScreen {
     @Override protected StudioViewport createViewport() { return new StudioViewport(width, height, 70, 40, 820, 460, false); }
     @Override protected void build() {
         name = field(520, 104, 350, name == null ? "Shot sequence" : name.getText());
-        button(1, 520, 140, 350, "Save current sequence as new path");
+        styledButton(1, 520, 140, 350, "Save current sequence as new path").highlight(true);
         button(2, 520, 172, 350, "Load selected path");
         button(3, 520, 204, 350, "Replace selected with current sequence");
         button(7, 520, 244, 350, "Copy selected path to clipboard");
         button(8, 520, 276, 350, "Copy current sequence to clipboard");
         button(9, 520, 308, 350, "Import paths from clipboard");
-        button(10, 520, 350, 170, "Delete selected"); button(11, 700, 350, 170, "Rename selected");
+        styledButton(10, 520, 350, 170, "Delete selected").danger(); button(11, 700, 350, 170, "Rename selected");
         button(4, 90, 452, 110, "Previous"); button(5, 210, 452, 110, "Next"); button(6, 760, 452, 110, "Back");
         try { synchronized (replay.getReplayFile()) { names = new ArrayList<>(paths().keySet()); names.remove(""); } }
         catch (IOException failure) { message = "Could not read saved paths: " + failure.getMessage(); }
@@ -38,13 +38,15 @@ public final class StudioPaths extends StudioScreen {
         offset = Math.min(offset, Math.max(0, names.size() - 1));
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(70, 40, 820, 460, "SAVED CAMERA PATHS");
-        label("Saved inside this recording. Your current sequence also autosaves.", 90, 68, MUTED);
-        label("Path name", 520, 88, MUTED);
+        panel(70, 40, 820, 460, "Saved camera paths");
+        section("Paths in this recording", 90, 80, 410);
+        section("Path name", 520, 84, 350);
+        drawRect(509, 80, 510, 420, EDGE);
         for (int i = 0; i < 13 && offset + i < names.size(); i++) {
             String path = names.get(offset + i);
-            drawRect(90, 98 + i * 24, 500, 120 + i * 24, path.equals(selected) ? 0xFF29425A : 0x801B2835);
-            label(fontRendererObj.trimStringToWidth(path, 390), 100, 105 + i * 24, TEXT);
+            int top = 98 + i * 24;
+            row(90, top, 410, 22, i, path.equals(selected), hit(x, y, 90, top, 410, 22));
+            label(fontRendererObj.trimStringToWidth(path, 390), 100, top + 7, TEXT);
         }
     }
     @Override protected void clicked(int x, int y, int button) {

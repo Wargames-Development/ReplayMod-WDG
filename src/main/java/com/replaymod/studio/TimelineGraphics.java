@@ -6,7 +6,7 @@ import org.lwjgl.opengl.GL11;
 
 /** Shared range graphics. The same clock-to-pixel mapping is used for hit tests. */
 public final class TimelineGraphics {
-    public static final int RANGE = 0xFFE46B67;
+    public static final int RANGE = StudioPalette.PLAYHEAD;
     private TimelineGraphics() { }
     public static int pixel(long time, long start, long duration, int left, int width) {
         double fraction = (time - (double) start) / Math.max(1, duration);

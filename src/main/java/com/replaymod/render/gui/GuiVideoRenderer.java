@@ -2,6 +2,7 @@ package com.replaymod.render.gui;
 
 import com.replaymod.render.rendering.VideoRenderer;
 import com.replaymod.studio.StudioScreen;
+import com.replaymod.studio.StudioTime;
 import com.replaymod.studio.StudioViewport;
 import com.replaymod.studio.StudioRenderLayout;
 import de.johni0702.minecraft.gui.utils.lwjgl.ReadableDimension;
@@ -31,33 +32,35 @@ public final class GuiVideoRenderer extends StudioScreen {
         layout = new StudioRenderLayout(canvasWidth, canvasHeight);
         int left = (canvasWidth - 620) / 2;
         if (confirmCancel) {
-            button(4, canvasWidth / 2 - 170, canvasHeight / 2 + 16, 160, "\u00a7cYes, cancel render");
+            styledButton(4, canvasWidth / 2 - 170, canvasHeight / 2 + 16, 160, "Yes, cancel render").danger();
             button(5, canvasWidth / 2 + 10, canvasHeight / 2 + 16, 160, "Keep rendering");
         } else {
             buttonList.add(new RenderToggle(left, layout.buttonTop, renderer.isPaused()));
-            button(3, left + 50, layout.buttonTop, 200, "\u00a7cCancel render");
+            styledButton(3, left + 50, layout.buttonTop, 200, "Cancel render").danger();
             checkBox(2, left + 280, layout.buttonTop, 200, "Show preview", previewEnabled);
         }
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
         // Overdraw a logical pixel to cover rounding at the window edges.
-        drawRect(-1, -1, canvasWidth + 1, canvasHeight + 1, 0xFF101720);
-        panel(16, 16, canvasWidth - 32, canvasHeight - 32, "RENDERING CINEMATIC");
+        drawRect(-1, -1, canvasWidth + 1, canvasHeight + 1, BACKGROUND);
+        panel(16, 16, canvasWidth - 32, canvasHeight - 32, "Render preview");
+        drawRect(32, layout.previewTop, canvasWidth - 32, layout.previewTop + layout.previewHeight, INSET);
         int done = renderer.getFramesDone(), total = renderer.getTotalFrames();
         String frameText = "Frame " + Math.min(done, total) + " / " + total;
         label(frameText, (canvasWidth - fontRendererObj.getStringWidth(frameText)) / 2, layout.progressTop - 14, TEXT);
         if (!renderer.getStage().isEmpty()) label(renderer.getStage(), (canvasWidth - fontRendererObj.getStringWidth(renderer.getStage())) / 2, 70, ACCENT);
         long elapsed = Math.max(0, System.currentTimeMillis() - started);
         long remaining = done > 0 ? elapsed * Math.max(0, total - done) / done : -1;
-        label("Elapsed " + elapsed / 1000 + "s   |   " + (remaining < 0 ? "Preparing first frame..." : "About " + remaining / 1000 + "s remaining"), canvasWidth - 460, 54, MUTED);
-        drawRect(32, layout.progressTop, canvasWidth - 32, layout.progressTop + 20, EDGE);
-        drawRect(33, layout.progressTop + 1, 33 + (int) ((canvasWidth - 66L) * Math.min(done, total) / Math.max(1, total)), layout.progressTop + 19, ACCENT);
+        String estimate = remaining < 0 ? "Preparing first frame..." : "About " + StudioTime.formatDuration(remaining) + " remaining";
+        label("Elapsed " + StudioTime.formatDuration(elapsed) + "   |   " + estimate, canvasWidth - 460, 54, MUTED);
+        drawRect(32, layout.progressTop + 5, canvasWidth - 32, layout.progressTop + 15, INSET);
+        drawRect(33, layout.progressTop + 6, 33 + (int) ((canvasWidth - 66L) * Math.min(done, total) / Math.max(1, total)), layout.progressTop + 14, ACCENT);
         if (previewEnabled) drawPreview();
         else previewMessage("Preview is off. Frames are still being exported.");
         if (confirmCancel) {
-            drawRect(0, 0, canvasWidth, canvasHeight, 0xD0101720);
-            panel(canvasWidth / 2 - 200, canvasHeight / 2 - 46, 400, 100, "CANCEL RENDER?");
-            label("Stop now? The video will be incomplete.", canvasWidth / 2 - 170, canvasHeight / 2 - 12, 0xFFE46B67);
+            drawRect(0, 0, canvasWidth, canvasHeight, SCRIM);
+            panel(canvasWidth / 2 - 200, canvasHeight / 2 - 46, 400, 100, "Cancel render?");
+            label("The video will be incomplete if you stop now.", canvasWidth / 2 - 170, canvasHeight / 2 - 12, DANGER);
         }
     }
     private void previewMessage(String text) { label(text, (canvasWidth - fontRendererObj.getStringWidth(text)) / 2, layout.previewTop + layout.previewHeight / 2, MUTED); }

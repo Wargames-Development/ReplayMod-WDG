@@ -36,6 +36,25 @@ public final class RecordedAircraftFrames {
     public Pose at(UUID uuid, String type, String name, int time) {
         NavigableMap<Integer, Pose> track = tracks.get(uuid);
         if (track == null) return null;
+        return sample(track, type, name, time);
+    }
+
+    public boolean matchesPosition(int time, double x, double y, double z) {
+        for (NavigableMap<Integer, Pose> track : tracks.values()) {
+            Map.Entry<Integer, Pose> previous = track.floorEntry(time);
+            if (previous == null) continue;
+            Pose identity = previous.getValue();
+            Pose pose = sample(track, identity.type, identity.name, time);
+            if (pose != null && distanceSquared(pose.x - x, pose.y - y, pose.z - z) <= 1.0 / 256) return true;
+        }
+        return false;
+    }
+
+    static double distanceSquared(double dx, double dy, double dz) {
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    private static Pose sample(NavigableMap<Integer, Pose> track, String type, String name, int time) {
         Map.Entry<Integer, Pose> lo=track.floorEntry(time), hi=track.ceilingEntry(time);
         if (hi == null && lo != null && time-lo.getKey() <= 150) hi=lo;
         if (lo == null || hi == null) return null;
@@ -67,8 +86,7 @@ public final class RecordedAircraftFrames {
         Pose a=from.getValue(), b=to.getValue();
         if (!a.valid() || !b.valid() || b.batch!=a.batch+1
                 || !a.type.equals(b.type) || !a.name.equals(b.name)) return false;
-        double dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;
-        return dx*dx+dy*dy+dz*dz<=64*64;
+        return distanceSquared(b.x-a.x, b.y-a.y, b.z-a.z)<=64*64;
     }
 
     // Match MCHR's actual GL order: Ry(-yaw) Rx(pitch) Rz(roll). SLERP avoids Euler

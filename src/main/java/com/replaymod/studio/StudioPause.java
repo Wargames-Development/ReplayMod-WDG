@@ -13,14 +13,15 @@ public final class StudioPause extends StudioScreen {
         replay.getReplaySender().setReplaySpeed(0);
     }
     @Override protected void build() {
-        button(1, 320, 192, 320, "Cinematic editor [T]");
+        styledButton(1, 320, 192, 320, "Cinematic editor [T]").highlight(true);
         button(2, 320, 218, 320, "Fly camera");
         button(3, 320, 244, 320, "Replay library");
         button(4, 320, 270, 320, "Replay settings");
         button(5, 320, 306, 320, "Save and exit replay");
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(304, 154, 352, 202, "REPLAY PAUSED");
+        panel(304, 154, 352, 202, "Replay paused");
+        drawRect(320, 300, 640, 301, EDGE);
         label("Camera paths save inside the recording.", 320, 340, MUTED);
     }
     @Override protected void activate(int id) {

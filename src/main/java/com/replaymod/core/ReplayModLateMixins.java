@@ -20,6 +20,8 @@ public final class ReplayModLateMixins implements ILateMixinLoader {
             "MixinAngelicaShaderHand", "MixinAngelicaTerrain", "MixinAngelicaTerrainUploads",
             "MixinAngelicaVisibility", "MixinAngelicaShadow"));
         if (loadedMods.contains("flansmod")) mixins.add("MixinFMURSoundClock_FMUR");
+        if (loadedMods.contains("wgqol")) mixins.add("MixinWGQOLProfileHud");
+        if (loadedMods.contains("distanthorizons") && loadedMods.contains("mcheli")) mixins.add("MixinDhReplayAircraftVisibility");
         return mixins;
     }
     public static List<String> aircraftMixins(Set<String> loadedMods) {

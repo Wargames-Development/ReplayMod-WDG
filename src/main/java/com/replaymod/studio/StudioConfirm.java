@@ -16,10 +16,13 @@ public final class StudioConfirm extends StudioScreen {
     public StudioConfirm onCancel(Runnable cancel) { this.cancel = cancel; return this; }
     @Override protected void build() {
         button(1, 100, 454, 140, "Previous"); button(2, 250, 454, 140, "Next");
-        button(3, 530, 454, 150, "Cancel"); button(4, 690, 454, 170, action);
+        button(3, 530, 454, 150, "Cancel");
+        FlatButton confirm = styledButton(4, 690, 454, 170, action);
+        if (action.startsWith("Delete")) confirm.danger();
+        else confirm.highlight(true);
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        drawRect(0, 0, 960, 540, 0xC0101720); panel(80, 40, 800, 464, title);
+        drawRect(0, 0, 960, 540, SCRIM); panel(80, 40, 800, 464, title);
         for (int i = 0; i < 16 && offset + i < lines.size(); i++) label(fontRendererObj.trimStringToWidth(lines.get(offset + i), 760), 100, 90 + i * 20, TEXT);
     }
     @Override protected void activate(int id) {

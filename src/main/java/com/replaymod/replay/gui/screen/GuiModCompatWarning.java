@@ -17,7 +17,7 @@ import java.util.Map;
 public class GuiModCompatWarning extends AbstractGuiScreen<GuiModCompatWarning> {
     private final java.util.List<String> studioWarnings = new java.util.ArrayList<>();
     @Override public void display() {
-        getMinecraft().displayGuiScreen(new com.replaymod.studio.StudioConfirm(null, "RECORDING MOD DIFFERENCES", studioWarnings,
+        getMinecraft().displayGuiScreen(new com.replaymod.studio.StudioConfirm(null, "Recording mod differences", studioWarnings,
                 "Load anyway", () -> loadButton.onClick()).onCancel(() -> cancelButton.onClick()));
     }
     public final GuiVerticalList content = new GuiVerticalList(this).setDrawShadow(true).setDrawSlider(true);

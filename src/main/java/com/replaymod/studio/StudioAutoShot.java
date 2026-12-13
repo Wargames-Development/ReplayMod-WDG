@@ -70,44 +70,44 @@ public final class StudioAutoShot extends StudioScreen {
                 if(target>=0) targets.set(target,new ShotTargets.Target(restored.targetId,restored.targetName,restored.targetPose));
             }
         }
-        button(1,20,52,90,(!firstPerson && kind==AutomatedShot.Kind.ORBIT?"> ":"")+"Orbit");
-        button(2,118,52,90,(!firstPerson && kind==AutomatedShot.Kind.FOLLOW?"> ":"")+"Follow");
-        button(3,216,52,90,(!firstPerson && kind==AutomatedShot.Kind.FLY_BY?"> ":"")+"Fly-by");
-        button(24,314,52,90,(!firstPerson && kind==AutomatedShot.Kind.MOUNTED?"> ":"")+"Mounted");
-        button(28,412,52,108,(firstPerson?"> ":"")+"First person");
+        styledButton(1,20,52,90,"Orbit").highlight(!firstPerson && kind==AutomatedShot.Kind.ORBIT);
+        styledButton(2,118,52,90,"Follow").highlight(!firstPerson && kind==AutomatedShot.Kind.FOLLOW);
+        styledButton(3,216,52,90,"Fly-by").highlight(!firstPerson && kind==AutomatedShot.Kind.FLY_BY);
+        styledButton(24,314,52,90,"Mounted").highlight(!firstPerson && kind==AutomatedShot.Kind.MOUNTED);
+        styledButton(28,412,52,108,"First person").highlight(firstPerson);
         button(99,canvasWidth-150,14,130,"Back to editor");
-        output=field(20,112,160,text(output,StudioTime.format(initialOutput)));
-        duration=field(204,112,160,text(duration,"0:06.000"));
-        in=field(20,160,160,text(in,StudioTime.format(replay.getReplaySender().currentTimeStamp())));
+        output=field(20,133,160,text(output,StudioTime.format(initialOutput)));
+        duration=field(204,133,160,text(duration,"0:06.000"));
+        in=field(20,169,160,text(in,StudioTime.format(replay.getReplaySender().currentTimeStamp())));
         int end=Math.min(replay.getReplayDuration(),replay.getReplaySender().currentTimeStamp()+6000);
-        out=field(204,160,160,text(out,StudioTime.format(end)));
-        button(4,20,190,108,"Set action 1x"); button(5,138,190,108,"Freeze action"); button(6,256,190,108,"Append");
-        button(7,20,232,344,target<0?(firstPerson?"Target: choose a recorded player":"Target: fixed point"):"Target: "+targets.get(target).name+" (#"+targets.get(target).id+")");
-        button(8,20,260,164,"Pick aimed / nearby"); button(9,200,260,164,firstPerson?"Recorded player view":target<0?"Fixed point":motion?"Target motion: On":"Target motion: Off").enabled=target>=0 && !firstPerson;
+        out=field(204,169,160,text(out,StudioTime.format(end)));
+        button(4,20,194,108,"Set action 1x"); button(5,138,194,108,"Freeze action"); button(6,256,194,108,"Append");
+        button(7,20,242,344,target<0?(firstPerson?"Target: choose a recorded player":"Target: fixed point"):"Target: "+targets.get(target).name+" (#"+targets.get(target).id+")");
+        button(8,20,268,164,"Pick aimed / nearby"); button(9,200,268,164,firstPerson?"Recorded player view":target<0?"Fixed point":motion?"Target motion: On":"Target motion: Off").enabled=target>=0 && !firstPerson;
         AutomatedShot.Pose p=target<0?pointAhead(camera):targets.get(target).pose;
-        px=field(20,308,106,text(px,num(p.x))); py=field(139,308,106,text(py,num(p.y))); pz=field(258,308,106,text(pz,num(p.z)));
+        px=field(20,311,106,text(px,num(p.x))); py=field(139,311,106,text(py,num(p.y))); pz=field(258,311,106,text(pz,num(p.z)));
         boolean point=target<0 || !motion; px.setEnabled(point); py.setEnabled(point); pz.setEnabled(point);
-        d0=field(20,356,160,text(d0,kind==AutomatedShot.Kind.FLY_BY?"12":"24")); d1=field(204,356,160,text(d1,kind==AutomatedShot.Kind.FLY_BY?"12":"24"));
-        h0=field(20,404,160,text(h0,"10")); h1=field(204,404,160,text(h1,"10"));
-        a0=field(20,452,160,text(a0,kind==AutomatedShot.Kind.FLY_BY?"-50":"180"));
-        a1=field(204,452,160,text(a1,kind==AutomatedShot.Kind.ORBIT?"360":kind==AutomatedShot.Kind.FLY_BY?"50":"180"));
-        focus=field(20,500,106,text(focus,"2")); r0=field(139,500,106,text(r0,"0")); r1=field(258,500,106,text(r1,"0"));
+        d0=field(20,371,160,text(d0,kind==AutomatedShot.Kind.FLY_BY?"12":"24")); d1=field(204,371,160,text(d1,kind==AutomatedShot.Kind.FLY_BY?"12":"24"));
+        h0=field(20,410,160,text(h0,"10")); h1=field(204,410,160,text(h1,"10"));
+        a0=field(20,449,160,text(a0,kind==AutomatedShot.Kind.FLY_BY?"-50":"180"));
+        a1=field(204,449,160,text(a1,kind==AutomatedShot.Kind.ORBIT?"360":kind==AutomatedShot.Kind.FLY_BY?"50":"180"));
+        focus=field(20,488,106,text(focus,"2")); r0=field(139,488,106,text(r0,"0")); r1=field(258,488,106,text(r1,"0"));
         if(!firstPerson && kind==AutomatedShot.Kind.MOUNTED) {
             lookPitch=field(530,52,76,text(lookPitch,"0"));
             button(25,616,52,150,"Follow yaw: "+(followYaw?"On":"Off"));
             button(26,776,52,150,"Follow pitch: "+(followPitch?"On":"Off"));
             button(27,936,52,150,"Follow roll: "+(followRoll?"On":"Off"));
         }
-        button(10,20,538,344,"Camera easing: "+easeName());
-        button(11,20,574,164,"Refresh draft");
-        if(!firstPerson) button(29,200,574,164,"Cockpit preset");
+        button(10,20,517,344,"Camera easing: "+easeName());
+        button(11,20,551,164,"Refresh draft");
+        if(!firstPerson) button(29,200,551,164,"Cockpit preset");
         button(12,canvasWidth-374,canvasHeight-62,160,editing==null?"Place shot":"Apply shot");
-        button(13,canvasWidth-200,canvasHeight-62,180,editing==null?"Place & preview":"Apply & preview");
+        styledButton(13,canvasWidth-200,canvasHeight-62,180,editing==null?"Place & preview":"Apply & preview").highlight(true);
         button(14,414,130,236,"Reference: "+(space==AutomatedShot.Space.VEHICLE?"Vehicle relative":kind==AutomatedShot.Kind.MOUNTED?"Frozen mount at In":"World relative"));
         button(15,660,130,140,view==ShotDiagram.View.TOP?"View: Top (X/Z)":"View: Side (X/Y)");
         button(16,810,130,130,"Reset path"); button(17,950,130,140,"Fit view");
         button(18,414,canvasHeight-180,50,"<"); button(19,474,canvasHeight-180,50,">");
-        button(20,534,canvasHeight-180,140,"Add after point"); button(21,684,canvasHeight-180,130,"Remove point");
+        button(20,534,canvasHeight-180,140,"Add after point"); styledButton(21,684,canvasHeight-180,130,"Remove point").danger();
         button(22,824,canvasHeight-180,130,"Undo [Ctrl+Z]"); button(23,964,canvasHeight-180,130,"Redo [Ctrl+Y]");
         if(restored!=null) { restoreFields(restored); restored=null; }
         if(firstPerson) {
@@ -233,26 +233,34 @@ public final class StudioAutoShot extends StudioScreen {
         }
     }
     @Override protected void drawContent(int mouseX,int mouseY,float partialTicks) {
-        pollDraft(); drawRect(0,0,canvasWidth,canvasHeight,0xFF0D131A);
-        label((editing==null?"AUTOMATED SHOT  /  ":"EDIT AUTO SHOT  /  ")+(firstPerson?"FIRST PERSON":kind.name().replace('_',' ')),20,18,TEXT);
-        panel(8,86,370,canvasHeight-106,""); panel(394,86,canvasWidth-410,canvasHeight-164,"SHOT DRAFT");
-        label("Video start",20,96,MUTED); label("Video duration",204,96,MUTED);
-        label("Replay In",20,144,MUTED); label("Replay Out",204,144,MUTED);
-        label("X",20,292,MUTED); label("Y",139,292,MUTED); label("Z",258,292,MUTED);
+        pollDraft();
+        drawRect(0,0,canvasWidth,canvasHeight,BACKGROUND);
+        drawRect(0,0,canvasWidth,42,PANEL);
+        drawRect(0,42,canvasWidth,80,BAR);
+        label(editing==null?"ReplayMod  /  New automated shot":"ReplayMod  /  Edit automated shot",20,18,TEXT);
+        panel(8,86,370,canvasHeight-106,"Timing");
+        panel(394,86,canvasWidth-410,canvasHeight-106,"Path preview");
+        section("Target",20,223,344);
+        section("Camera transform",20,336,344);
+        drawRect(394,canvasHeight-76,canvasWidth-16,canvasHeight-75,EDGE);
+        label("Video start",20,121,MUTED); label("Video duration",204,121,MUTED);
+        label("Replay In",20,157,MUTED); label("Replay Out",204,157,MUTED);
+        label("X",20,299,MUTED); label("Y",139,299,MUTED); label("Z",258,299,MUTED);
         boolean mounted=!firstPerson && kind==AutomatedShot.Kind.MOUNTED;
-        if(mounted) label("Look pitch",530,36,MUTED);
+        if(mounted) label("Look pitch",530,42,MUTED);
         String distance=kind==AutomatedShot.Kind.FLY_BY || mounted?"Side offset":"Distance";
-        label(distance+" start",20,340,MUTED); label(distance+" end",204,340,MUTED);
-        label(mounted?"Up start":"Height start",20,388,MUTED); label(mounted?"Up end":"Height end",204,388,MUTED);
-        label(mounted?"Forward start":kind==AutomatedShot.Kind.FLY_BY?"Along-track start":kind==AutomatedShot.Kind.ORBIT?"Start angle":"Bearing start",20,436,MUTED);
-        label(mounted?"Forward end":kind==AutomatedShot.Kind.FLY_BY?"Along-track end":kind==AutomatedShot.Kind.ORBIT?"Sweep degrees":"Bearing end",204,436,MUTED);
-        label(mounted?"Look yaw":"Focus height",20,484,MUTED); label("Roll start",139,484,MUTED); label("Roll end",258,484,MUTED);
-        label(mounted?"Local blocks: side / up / forward":"Follow bearing: 0 front / 180 behind",20,614,MUTED);
-        label("Easing changes the camera, not action speed.",20,634,MUTED);
+        label(distance+" start",20,359,MUTED); label(distance+" end",204,359,MUTED);
+        label(mounted?"Up start":"Height start",20,398,MUTED); label(mounted?"Up end":"Height end",204,398,MUTED);
+        label(mounted?"Forward start":kind==AutomatedShot.Kind.FLY_BY?"Along-track start":kind==AutomatedShot.Kind.ORBIT?"Start angle":"Bearing start",20,437,MUTED);
+        label(mounted?"Forward end":kind==AutomatedShot.Kind.FLY_BY?"Along-track end":kind==AutomatedShot.Kind.ORBIT?"Sweep degrees":"Bearing end",204,437,MUTED);
+        label(mounted?"Look yaw":"Focus height",20,476,MUTED); label("Roll start",139,476,MUTED); label("Roll end",258,476,MUTED);
+        label(mounted?"Local blocks: side / up / forward":"Follow bearing: 0 front / 180 behind",20,590,MUTED);
+        label("Easing changes camera motion.",20,608,MUTED);
         label(firstPerson?"Set Replay In / Out and duration, then Place & preview.":"Drag numbered points. Top adjusts X/Z; Side adjusts X/Y.",408,canvasHeight-118,TEXT);
-        label(editing!=null?"Apply regenerates this shot, including any manually edited samples.":firstPerson?"Player view follows recorded action; vehicle cockpit uses Mounted.":"Blue: camera   Green: target   Place & preview to watch the shot.",408,canvasHeight-98,MUTED);
+        label(editing!=null?"Apply regenerates this shot, including any manually edited samples.":firstPerson?"Player view follows recorded action; vehicle cockpit uses Mounted.":"Violet: camera path   Mint: target path",408,canvasHeight-98,MUTED);
         String guidance=target<0?"Fixed point selected: pick a vehicle for a moving shot.":!motion?"Target motion is Off: this shot uses a fixed position.":in.getText().equals(out.getText())?"Replay In = Out: action is frozen. Set action 1x for motion.":mounted?(space==AutomatedShot.Space.WORLD?"Mount frozen at Replay In. Use Vehicle relative to follow.":"Mount follows the full body pose; toggles control view rotation."):space==AutomatedShot.Space.WORLD?"Path anchored at Replay In; aim tracks the moving vehicle.":"Path follows vehicle position and heading; pitch / bank stay independent.";
-        label(firstPerson?"Select the recorded player whose eyes should be used for this shot.":guidance,408,106,0xFFFFCB82);
+        label(fontRendererObj.trimStringToWidth(firstPerson?"Choose a recorded player for this point of view.":guidance,canvasWidth-450),408,117,MUTED);
+        drawRect(414,166,canvasWidth-36,canvasHeight-214,INSET);
         if(proposal!=null && firstPerson) {
             label("Recorded player view: aim, hands and held items follow the player.",414,190,TEXT);
             label("Choose a pilot / gunner for their view; Cockpit preset makes a rigid vehicle camera.",414,214,MUTED);
@@ -266,7 +274,7 @@ public final class StudioAutoShot extends StudioScreen {
         } else {
             String status=loading!=null?"Reading recorded vehicle motion...":draftError.isEmpty()?"Updating draft...":draftError;
             List<String> lines=fontRendererObj.listFormattedStringToWidth(status,canvasWidth-454);
-            for(int i=0;i<Math.min(7,lines.size());i++) label(lines.get(i),414,174+i*14,draftError.isEmpty()?MUTED:0xFFFFCB82);
+            for(int i=0;i<Math.min(7,lines.size());i++) label(lines.get(i),426,180+i*14,draftError.isEmpty()?MUTED:WARNING);
         }
         boolean ready=proposal!=null && generated.equals(signature());
         for(Object value:buttonList) {
@@ -281,6 +289,8 @@ public final class StudioAutoShot extends StudioScreen {
     }
     private void drawDiagram(AutomatedShot.Plan p,int left,int top,int width,int height) {
         if(height<50) return;
+        for (int x=left; x<left+width; x+=32) drawRect(x,top,x+1,top+height,StudioPalette.ROW);
+        for (int y=top; y<top+height; y+=32) drawRect(left,y,left+width,y+1,StudioPalette.ROW);
         if(diagram==null) diagram=new ShotDiagram(p,view,left,top,width,height);
         ShotDiagram d=diagram;
         StudioViewport viewport=createViewport();
@@ -294,7 +304,7 @@ public final class StudioAutoShot extends StudioScreen {
             Tessellator t=Tessellator.instance;
             t.startDrawing(GL11.GL_LINE_STRIP); t.setColorOpaque_I(ACCENT&0xffffff);
             for(AutomatedShot.Frame f:p.frames) t.addVertex(d.x(f),d.y(f),0); t.draw();
-            t.startDrawing(GL11.GL_LINE_STRIP); t.setColorOpaque_I(0x80D4A3);
+            t.startDrawing(GL11.GL_LINE_STRIP); t.setColorOpaque_I(ACTION & 0xffffff);
             for(AutomatedShot.Frame f:p.frames) t.addVertex(d.targetX(f),d.targetY(f),0); t.draw();
             GL11.glEnable(GL11.GL_TEXTURE_2D);
             for(int i=0;i<p.handles.size();i++) if(i!=selectedPoint) drawHandle(p,i,false);
@@ -304,10 +314,12 @@ public final class StudioAutoShot extends StudioScreen {
     private void drawHandle(AutomatedShot.Plan plan,int index,boolean selected) {
         AutomatedShot.Frame f=plan.handles.get(index);
         int x=(int)Math.round(diagram.x(f)),y=(int)Math.round(diagram.y(f)),size=selected?5:4;
-        int color=selected?0xFFFFCB82:index==0?0xFF80D4A3:index==plan.handles.size()-1?TimelineGraphics.RANGE:ACCENT;
-        drawRect(x-size-1,y-size-1,x+size+2,y+size+2,0xFF0D131A);
+        int color=selected?StudioPalette.PLAYHEAD:index==0?ACTION:index==plan.handles.size()-1?TimelineGraphics.RANGE:ACCENT;
+        drawRect(x-size-1,y-size-1,x+size+2,y+size+2,INSET);
         drawRect(x-size,y-size,x+size+1,y+size+1,color);
-        label(Integer.toString(index+1),x+8,y-4,color);
+        String caption = Integer.toString(index + 1);
+        drawRect(x + 7, y - 6, x + 12 + fontRendererObj.getStringWidth(caption), y + 6, INSET);
+        label(caption, x + 9, y - 4, color);
     }
     @Override protected void clicked(int x,int y,int button) {
         if(firstPerson || button!=0 || diagram==null || proposal==null || !generated.equals(signature()) || !hit(x,y,diagram.left,diagram.top,diagram.width,diagram.height)) return;

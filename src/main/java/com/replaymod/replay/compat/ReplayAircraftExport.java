@@ -7,6 +7,7 @@ import java.util.UUID;
 
 /** Recorded presentation shared by replay viewing and export; never changes entity or flight state. */
 public final class ReplayAircraftExport {
+    private static final double NEAR_RENDER_DISTANCE_SQUARED = 64 * 64;
     public interface PoseHook {
         double[] replayMod$bodyPose();
         default int replayMod$packedLight() { return -1; }
@@ -53,6 +54,11 @@ public final class ReplayAircraftExport {
         return null;
     }
     public static void end() { frames=null; }
+    public static boolean useNearAircraftDepth(double cameraX, double cameraY, double cameraZ, double x, double y, double z) {
+        return frames != null && ReplayVehicleClock.active()
+                && RecordedAircraftFrames.distanceSquared(x - cameraX, y - cameraY, z - cameraZ) <= NEAR_RENDER_DISTANCE_SQUARED
+                && frames.matchesPosition((int) ReplayVehicleClock.millis(), x, y, z);
+    }
     public static RecordedAircraftFrames.Pose pose(UUID uuid, String type, String name) {
         if (!ReplayVehicleClock.active()) return null;
         RecordedAircraftFrames source=frames!=null ? frames

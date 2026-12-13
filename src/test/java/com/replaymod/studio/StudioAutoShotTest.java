@@ -323,15 +323,19 @@ public class StudioAutoShotTest {
             assertEquals(16,screen.fields.size());
             // Disabled target motion still explains its requirement. Changing
             // controls or leaving them resets the delay without activating them.
-            assertNull(screen.hoverHelp(205,265,0));
-            assertNull(screen.hoverHelp(205,265,499));
-            assertTrue(screen.hoverHelp(205,265,500).contains("Requires a selected vehicle"));
-            assertNull(screen.hoverHelp(21,114,501));
-            assertTrue(screen.hoverHelp(21,114,1001).contains("Position in the finished video"));
+            GuiButton motion = buttons(screen).stream().map(GuiButton.class::cast)
+                    .filter(button -> button.id == 9).findFirst().get();
+            int motionX = motion.xPosition + motion.width / 2, motionY = motion.yPosition + motion.height / 2;
+            GuiTextField start = screen.fields.get(0);
+            assertNull(screen.hoverHelp(motionX,motionY,0));
+            assertNull(screen.hoverHelp(motionX,motionY,499));
+            assertTrue(screen.hoverHelp(motionX,motionY,500).contains("Requires a selected vehicle"));
+            assertNull(screen.hoverHelp(start.xPosition + 1,start.yPosition + 1,501));
+            assertTrue(screen.hoverHelp(start.xPosition + 1,start.yPosition + 1,1001).contains("Position in the finished video"));
             assertNull(screen.hoverHelp(390,40,1002));
-            assertNull(screen.hoverHelp(205,265,1003));
-            assertNull(screen.hoverHelp(205,265,1502));
-            assertNotNull(screen.hoverHelp(205,265,1503));
+            assertNull(screen.hoverHelp(motionX,motionY,1003));
+            assertNull(screen.hoverHelp(motionX,motionY,1502));
+            assertNotNull(screen.hoverHelp(motionX,motionY,1503));
             for(GuiTextField field:screen.fields) { assertTrue(field.xPosition>=0); assertTrue(field.yPosition>=0); assertTrue(field.xPosition+field.width<=screen.canvasWidth); }
             int types=0;
             for(Object value:buttons(screen)) {

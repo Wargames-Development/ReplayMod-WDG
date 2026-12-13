@@ -18,19 +18,21 @@ public class StudioWorkspaceTest {
                 StudioEditorLayout layout = new StudioEditorLayout(viewport.canvasWidth, viewport.canvasHeight, split[0],split[1],split[2]);
                 assertTrue(layout.libraryWidth >= 160);
                 assertTrue(layout.inspectorWidth >= 240);
-                assertTrue(layout.previewLeft + 420 <= layout.width);
+                assertEquals(layout.libraryWidth + 4, layout.previewLeft);
+                assertEquals(layout.width - layout.inspectorWidth - 4, layout.previewRight);
+                assertTrue(layout.previewRight - layout.previewLeft >= 420);
                 assertTrue(layout.timelineTop >= 444);
                 assertTrue(layout.videoTop + 54 <= layout.laneBottom);
                 assertTrue(layout.laneBottom < layout.panTop);
                 assertEquals(1, layout.splitter(layout.libraryWidth, 100));
-                assertEquals(2, layout.splitter(layout.previewLeft - 4, 100));
+                assertEquals(2, layout.splitter(layout.previewRight, 100));
                 assertEquals(3, layout.splitter(600, layout.timelineTop));
                 for (double aspect : new double[]{16.0/9, 4.0/3, 9.0/16, Double.NaN}) {
                     for (boolean full : new boolean[]{true,false}) {
                         int[] image = layout.preview(full, aspect);
                         assertTrue(image[0] >= (full ? 0 : layout.previewLeft));
                         assertTrue(image[1] >= (full ? 0 : 72));
-                        assertTrue(image[0]+image[2] <= layout.width);
+                        assertTrue(image[0]+image[2] <= (full ? layout.width : layout.previewRight));
                         assertTrue(image[1]+image[3] <= (full ? layout.height : layout.timelineTop));
                         assertTrue(image[2]>0 && image[3]>0);
                         assertEquals(Double.isFinite(aspect) ? aspect : 16.0/9, image[2]/(double)image[3], .04);
@@ -48,7 +50,7 @@ public class StudioWorkspaceTest {
     }
     @Test public void filledViewerTouchesEveryPanelEdgeAndCropsWithoutDistorting() {
         StudioEditorLayout layout=new StudioEditorLayout(1920,1080);
-        assertArrayEquals(new int[]{layout.previewLeft,72,1920-layout.previewLeft,layout.timelineTop-72},layout.viewerArea(false));
+        assertArrayEquals(new int[]{layout.previewLeft,72,layout.previewRight-layout.previewLeft,layout.timelineTop-72},layout.viewerArea(false));
         assertArrayEquals(new int[]{0,0,1920,1080},layout.viewerArea(true));
         assertTrue(new StudioWorkspacePreferences().fillViewer);
         float[] wide=StudioViewerGeometry.crop(16.0/9,2000,500);
