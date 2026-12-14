@@ -22,6 +22,7 @@ import java.util.Locale;
 
 /** A persistent world view with a shot list, inspector and directly scrubbable clocks. */
 public final class CinematicEditor extends StudioScreen {
+    private static final String SEEK_NOTICE = "You can keep scrubbing. Other controls will be available when the preview finishes updating.";
     private static final String[] PLAY_ICON = {"#    ", "##   ", "###  ", "#### ", "###  ", "##   ", "#    "};
     private static final String[] PAUSE_ICON = {"## ##", "## ##", "## ##", "## ##", "## ##", "## ##", "## ##"};
     private static final String[] STOP_ICON = {"#####", "#####", "#####", "#####", "#####"};
@@ -96,6 +97,7 @@ public final class CinematicEditor extends StudioScreen {
     public void renderViewer(net.minecraft.client.renderer.EntityRenderer renderer, float partial) {
         updateEditorFrame();
         attempt(replay::tickEditorSeek);
+        if (!replay.isEditorSeeking() && SEEK_NOTICE.equals(message)) message = "";
         if (replay.isEditorSeekRunning()) return;
         if (replay.isEditorSeeking() && seekCameraPath) applyCameraAt(cursor);
         if (!replay.isEditorSeeking() && soughtSource >= 0) {
@@ -273,7 +275,13 @@ public final class CinematicEditor extends StudioScreen {
         drawRect(image[0], image[1], image[0] + image[2], image[1] + image[3], StudioPalette.VIEWER);
         viewer.draw(image, preferences.fillViewer);
         boolean playing = pathing.isPreviewPlaying();
-        String state = replay.isEditorSeeking() ? replay.isEditorSeekRunning() ? "Updating preview" : "Rewind on release" : playing ? "Playing" : "Paused";
+        String state = playing ? "Playing" : "Paused";
+        if (replay.isEditorSeeking()) {
+            int current = replay.getReplaySender().currentTimeStamp();
+            int target = replay.editorSeekTarget();
+            state = dragTrack != 0 && target < current ? "Rewind on release"
+                    : "Seeking " + StudioTime.format(current) + " / " + StudioTime.format(target);
+        }
         int stateX = layout.previewRight - 12 - fontRendererObj.getStringWidth(state);
         drawRect(stateX - 9, 54, stateX - 5, 58, playing ? ACTION : MUTED);
         label(state, stateX, 52, playing ? ACTION : MUTED);
@@ -727,7 +735,7 @@ public final class CinematicEditor extends StudioScreen {
     }
     @Override protected void activate(int id) {
         message = "";
-        if (replay.isEditorSeeking() && (id == 1 || id == 2 || id == 3 || id == 6 || id == 7 || id == 15 || id == 16 || id == 22 || id == 25 || id == 27 || id == 35 || id == 37 || id == 39)) throw new IllegalStateException("The preview is catching up. You can keep scrubbing; playback, capture and export are available once it finishes.");
+        if (replay.isEditorSeeking() && (id == 1 || id == 2 || id == 3 || id == 6 || id == 7 || id == 15 || id == 16 || id == 22 || id == 25 || id == 27 || id == 35 || id == 37 || id == 39)) throw new IllegalStateException(SEEK_NOTICE);
         if (id == 1 || id == 6 || id == 14 || id == 15 || id == 16 || id == 25 || id == 26 || id == 27 || id == 34 || id == 35 || id == 37 || id == 39) requireAppliedInspector();
         boolean resumePreview = id == 11 && pathing.isPreviewPlaying();
         long resumeTime = cursor;
@@ -869,7 +877,7 @@ public final class CinematicEditor extends StudioScreen {
     }
     @Override protected void escape() {
         if (fullscreenViewer) { toggleViewer(); return; }
-        if (replay.isEditorSeeking()) { message = "The preview is catching up. You can keep scrubbing while it updates."; return; }
+        if (replay.isEditorSeeking()) { message = SEEK_NOTICE; return; }
         previewWorkspace = null;
         pathing.stopPreview();
         pendingSeek = -1;

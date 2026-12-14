@@ -2,6 +2,8 @@ package com.replaymod.core;
 
 import com.replaymod.core.mixin.MinecraftAccessor;
 import com.replaymod.core.versions.forge.EventsAdapter;
+import com.replaymod.replay.ReplayModListHandler;
+import cpw.mods.fml.common.event.FMLMissingMappingsEvent;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraftforge.common.config.Configuration;
 import cpw.mods.fml.common.Loader;
@@ -35,6 +37,11 @@ public class ReplayModBackend {
 
     @Deprecated
     public static Configuration config;
+
+    @EventHandler
+    public void missingMappings(FMLMissingMappingsEvent event) {
+        ReplayModListHandler.handleMissingMappings(event);
+    }
 
     @EventHandler
     public void init(FMLPreInitializationEvent event) {

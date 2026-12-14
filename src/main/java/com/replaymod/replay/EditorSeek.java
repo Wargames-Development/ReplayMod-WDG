@@ -9,7 +9,9 @@ public final class EditorSeek {
         void finish();
         void release();
     }
-    public static final long FRAME_BUDGET_NANOS = 3_000_000;
+    // Keep pointer feedback quick, then spend most of a 30 Hz frame catching up.
+    public static final long FRAME_BUDGET_NANOS = 6_000_000;
+    static final long COMMITTED_BUDGET_NANOS = 24_000_000;
     private final Backend backend;
     private int target = -1;
     private boolean active, dragging;
@@ -28,7 +30,7 @@ public final class EditorSeek {
         if (dragging && target < backend.position()) return;
         try {
             if (!active) { active = true; backend.begin(); }
-            if (backend.advance(target, FRAME_BUDGET_NANOS)) {
+            if (backend.advance(target, dragging ? FRAME_BUDGET_NANOS : COMMITTED_BUDGET_NANOS)) {
                 target = -1;
                 try { backend.finish(); } finally { active = false; backend.release(); }
             }

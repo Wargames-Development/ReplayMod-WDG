@@ -13,12 +13,13 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class EditorSeekPacketSliceTest {
-    @Test public void sliceHasAHardPacketCapAndDrainsMinecraftHandlersInOrder() throws Exception {
-        Sender sender=sender(100);
-        assertFalse(sender.sendPacketsTillSlice(1000,Long.MAX_VALUE,sender::drain));
-        assertEquals(64,sender.applied.size()); assertEquals(64,sender.drained); assertEquals(630,sender.lastTimeStamp);
-        assertTrue(sender.sendPacketsTillSlice(1000,Long.MAX_VALUE,sender::drain));
-        assertEquals(100,sender.applied.size()); assertEquals(100,sender.drained); assertEquals(1000,sender.lastTimeStamp);
+    @Test public void denseBurstsUseTheFullBudgetInBothDirectionsAndDrainInOrder() throws Exception {
+        Sender sender=sender(15000);
+        assertTrue(sender.sendPacketsTillSlice(149990,Long.MAX_VALUE,sender::drain));
+        assertEquals(15000,sender.applied.size()); assertEquals(15000,sender.drained);
+        assertTrue(sender.sendPacketsTillSlice(50000,Long.MAX_VALUE,sender::drain));
+        assertEquals(1,sender.rewinds); assertEquals(20001,sender.drained);
+        assertEquals(50000,sender.lastTimeStamp);
     }
     @Test public void exhaustedTimeBudgetYieldsAfterOnePacketAndResumesWithoutDuplication() throws Exception {
         Sender sender=sender(3);

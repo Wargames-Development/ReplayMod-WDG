@@ -20,6 +20,8 @@ public class EditorSeekTest {
         seek.request(100,true,0); seek.tick(0); seek.request(500,true,1); seek.tick(1);
         assertEquals(Arrays.asList(100,500),backend.targets); assertEquals(1,backend.begins);
         backend.done=true; seek.request(600,false,2); seek.tick(2);
+        assertEquals(EditorSeek.COMMITTED_BUDGET_NANOS,backend.budget);
+        assertTrue(backend.budget > EditorSeek.FRAME_BUDGET_NANOS);
         assertEquals(Arrays.asList(100,500,600),backend.targets); assertFalse(seek.pending()); assertEquals(1,backend.releases);
     }
     @Test public void movingRewindWaitsBrieflyButReleaseAppliesTheFinalTimeImmediately() {
@@ -27,6 +29,7 @@ public class EditorSeekTest {
         seek.request(800,true,0); seek.tick(10); seek.request(600,true,20); seek.tick(30);
         assertTrue(backend.targets.isEmpty()); assertTrue(seek.pending());
         seek.request(600,false,31); seek.tick(31);
+        assertEquals(EditorSeek.COMMITTED_BUDGET_NANOS,backend.budget);
         assertEquals(Arrays.asList(600),backend.targets); assertFalse(seek.pending());
     }
     @Test public void heldRewindNeverRepeatedlyRebuildsMinecraftAndDhWorlds() {

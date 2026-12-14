@@ -858,8 +858,9 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                     // World teardown itself may consume the frame budget.
                     if (System.nanoTime() - started >= budgetNanos) return false;
                 }
-                for (int count = 0; count < 64; count++) {
-                    if (count > 0 && System.nanoTime() - started >= budgetNanos) return false;
+                // Cheap mod packets can arrive in bursts of thousands. Yield on elapsed
+                // time, not packet count, and always allow at least one packet to run.
+                do {
                     if (nextPacket == null) {
                         try { nextPacket = readEditorSeekPacket(); }
                         catch (EOFException end) {
@@ -870,14 +871,13 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                     if (nextPacket.timestamp > timestamp && hasWorldLoaded) { lastTimeStamp = timestamp; return true; }
                     PacketData packet = nextPacket; nextPacket = null;
                     channelRead(ctx, packet.bytes);
-                    // Drain each packet now instead of accumulating thousands of
-                    // expensive chunk/entity handlers for the next Minecraft tick.
+                    // Keep queued vanilla changes ordered with inline Forge handlers.
                     processPackets.run();
                     // At video/replay zero, initial login packets may arrive a
                     // little later. Finish that initial world once, in bounded
                     // slices, instead of repeatedly rewinding an empty world.
                     lastTimeStamp = hasWorldLoaded ? Math.min(timestamp, packet.timestamp) : packet.timestamp;
-                }
+                } while (System.nanoTime() - started < budgetNanos);
                 return false;
             }
         } catch (Exception error) { throw new IllegalStateException("Could not update the replay preview.", error); }

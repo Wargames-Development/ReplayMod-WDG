@@ -17,6 +17,7 @@
     "MixinFMLClientHandler",
     "MixinKeyboardListener",
     "MixinPlayerControllerMP",
+    "MixinReplayPacketBuffer",
     "MixinRenderItem",
     "MixinRenderLivingBase",
     "MixinTileEntityEndPortalRenderer",
