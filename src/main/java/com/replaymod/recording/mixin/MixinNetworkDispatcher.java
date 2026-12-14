@@ -1,6 +1,8 @@
 package com.replaymod.recording.mixin;
 
 import com.replaymod.recording.handler.FMLHandshakeFilter;
+import com.replaymod.replay.ReplayModListHandler;
+import net.minecraft.network.NetworkManager;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.embedded.EmbeddedChannel;
 import cpw.mods.fml.common.network.handshake.FMLHandshakeCodec;
@@ -22,6 +24,8 @@ public abstract class MixinNetworkDispatcher {
     @Final @Shadow
     private EmbeddedChannel handshakeChannel;
 
+    @Final @Shadow public NetworkManager manager;
+
     /**
      * Always sets fml:isLocal to false on the server side.
      * This effectively removes the difference in the FML handshake between SP and MP
@@ -31,6 +35,15 @@ public abstract class MixinNetworkDispatcher {
      */
     @Inject(method = "insertIntoChannel", at=@At("HEAD"))
     public void replayModRecording_setupForLocalRecording(CallbackInfo cb) {
+        // Only ReplayHandler's embedded connection carries the replay sender.
+        if (side == Side.CLIENT && manager.channel() instanceof EmbeddedChannel
+                && manager.channel().pipeline().get("ReplayModReplay_replaySender") != null) {
+            ChannelPipeline pipeline = handshakeChannel.pipeline();
+            pipeline.addAfter(pipeline.context(FMLHandshakeCodec.class).name(),
+                    "replaymod_versions", new ReplayModListHandler());
+            return;
+        }
+
         // If we're in multiplayer, everything is fine as is
         if (!handshakeChannel.attr(NetworkDispatcher.IS_LOCAL).get()) return;
 

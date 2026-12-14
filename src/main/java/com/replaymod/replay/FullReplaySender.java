@@ -180,7 +180,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
     /**
      * Whether to terminate the replay. This only has an effect on the async mode and is {@code true} during sync mode.
      */
-    protected boolean terminate;
+    protected volatile boolean terminate;
     private boolean replayTerminated;
 
     /**
@@ -715,6 +715,9 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
 
                                 // Process packet
                                 channelRead(ctx, nextPacket.bytes);
+                                if (!hasWorldLoaded && !ctx.channel().isOpen()) {
+                                    throw new IllegalStateException("Forge closed the replay connection during login.");
+                                }
                                 nextPacket = null;
 
                                 lastTimeStamp = nextTimeStamp;
@@ -731,6 +734,9 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                                     setReplaySpeed(0);
                                 }
                             } catch (EOFException eof) {
+                                if (!hasWorldLoaded) {
+                                    throw new IOException("Recording ended before the world loaded.", eof);
+                                }
                                 // Reached end of file
                                 // Pause the replay which will cause it to freeze before getting restarted
                                 setReplaySpeed(0);
@@ -744,7 +750,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                                 }
                                 break;
                             } catch (IOException e) {
-                                e.printStackTrace();
+                                throw e;
                             }
                         }
 
@@ -763,7 +769,18 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                     }
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                if (terminate) return;
+                LOGGER.error("Replay playback failed", e);
+                ReplayMod.instance.runLater(() -> {
+                    if (terminate || ReplayModReplay.instance.getReplayHandler() != replayHandler) return;
+                    try {
+                        replayHandler.endReplay();
+                    } catch (IOException closeError) {
+                        LOGGER.error("Could not close failed replay", closeError);
+                    }
+                    mc.displayGuiScreen(new GuiErrorScreen("Recording playback failed",
+                            "Check the recording and mod versions. See the client log for details."));
+                });
             }
         }
     };

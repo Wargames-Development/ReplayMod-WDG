@@ -501,8 +501,10 @@ public class ReplayHandler {
                 replaySender.setAsyncMode(true);
                 replaySender.setReplaySpeed(0);
 
-                while (mc.currentScreen instanceof GuiOpeningReplay) {
+                if (mc.currentScreen instanceof GuiOpeningReplay) {
                     mc.currentScreen.handleInput();
+                    // Let the timer pump login packets and queued errors on subsequent frames.
+                    if (mc.currentScreen instanceof GuiOpeningReplay) return;
                 }
 
                 mc.getNetHandler().getNetworkManager().processReceivedPackets();
