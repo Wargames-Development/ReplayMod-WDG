@@ -57,7 +57,8 @@ public final class StudioRecordingNames extends StudioScreen {
     private void remember() { for (int i = 0; i < fields.size(); i++) drafts.put(recordings.get(offset + i), fields.get(i).getText().trim()); }
     @Override protected void beforeResize() { remember(); }
     @Override protected void drawContent(int x, int y, float partialTicks) {
-        panel(left, 0, popupWidth + 1, popupHeight, "Recording saved");
+        panel(left, 0, popupWidth + 1, popupHeight,
+                recordings.size() == 1 ? "Recording saved" : recordings.size() + " recordings saved");
         for (int i = 0; i < rows; i++) {
             String number = Integer.toString(offset + i + 1);
             label(number, fields.get(i).xPosition - 4 - fontRendererObj.getStringWidth(number), LIST_TOP + i * ROW_HEIGHT + 6, ACCENT);

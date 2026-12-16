@@ -24,15 +24,23 @@ public class GuiRecordingControls extends EventRegistrations {
     private PacketListener packetListener;
     private boolean paused;
     private boolean stopped;
+    private int lastControlTime;
+
+    // Controls take effect after the last recorded packet. Keep Stop, Split and
+    // Start ordered even when the server sends nothing between clicks.
+    private void mark(String name) {
+        lastControlTime = Math.max(lastControlTime, (int) packetListener.getCurrentDuration()) + 1;
+        packetListener.addMarker(name, lastControlTime);
+    }
 
     private GuiPanel panel = new GuiPanel().setLayout(new HorizontalLayout().setSpacing(4));
 
     private GuiButton buttonPauseResume = new GuiButton(panel).onClick(() -> {
         if (Utils.ifMinimalModeDoPopup(panel, () -> {})) return;
         if (paused) {
-            packetListener.addMarker(MarkerProcessor.MARKER_NAME_END_CUT);
+            mark(MarkerProcessor.MARKER_NAME_END_CUT);
         } else {
-            packetListener.addMarker(MarkerProcessor.MARKER_NAME_START_CUT);
+            mark(MarkerProcessor.MARKER_NAME_START_CUT);
         }
         paused = !paused;
         updateState();
@@ -42,14 +50,13 @@ public class GuiRecordingControls extends EventRegistrations {
         if (Utils.ifMinimalModeDoPopup(panel, () -> {})) return;
         if (stopped) {
             paused = false;
-            packetListener.addMarker(MarkerProcessor.MARKER_NAME_END_CUT);
+            mark(MarkerProcessor.MARKER_NAME_END_CUT);
             core.printInfoToChat("replaymod.chat.recordingstarted");
         } else {
-            int timestamp = (int) packetListener.getCurrentDuration();
             if (!paused) {
-                packetListener.addMarker(MarkerProcessor.MARKER_NAME_START_CUT, timestamp);
+                mark(MarkerProcessor.MARKER_NAME_START_CUT);
             }
-            packetListener.addMarker(MarkerProcessor.MARKER_NAME_SPLIT, timestamp + 1);
+            mark(MarkerProcessor.MARKER_NAME_SPLIT);
         }
         stopped = !stopped;
         updateState();

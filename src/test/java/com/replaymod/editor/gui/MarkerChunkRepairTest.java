@@ -4,6 +4,13 @@ import com.replaymod.core.ReplayMod;
 import com.replaymod.replaystudio.studio.ReplayStudio;
 import com.replaymod.replaystudio.replay.ReplayFile;
 import com.replaymod.replaystudio.replay.ZipReplayFile;
+import com.replaymod.replaystudio.PacketData;
+import com.replaymod.replaystudio.io.ReplayInputStream;
+import com.replaymod.replaystudio.io.ReplayOutputStream;
+import com.replaymod.replaystudio.protocol.PacketTypeRegistry;
+import com.replaymod.replaystudio.protocol.PacketType;
+import com.replaymod.replaystudio.replay.ReplayMetaData;
+import com.replaymod.replaystudio.us.myles.ViaVersion.api.Pair;
 import com.replaymod.replay.compat.RecordedTerrain;
 import java.io.*;
 import java.lang.reflect.Field;
@@ -15,6 +22,73 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.*;
 
 public class MarkerChunkRepairTest {
+    @Test public void stopAndRestartProduceTwoIndependentlyPlayableFiles() throws Exception {
+        for (boolean bulk : new boolean[]{false, true}) {
+            for (int mask : new int[]{1, 0xffffff}) {
+                Path folder = Files.createTempDirectory("disconnect-save-");
+                Path input = folder.resolve("session.mcpr");
+                ReplayMod previous = ReplayMod.instance;
+                Field allocator = Unsafe.class.getDeclaredField("theUnsafe");
+                allocator.setAccessible(true);
+                FilesMod mod = (FilesMod) ((Unsafe) allocator.get(null)).allocateInstance(FilesMod.class);
+                mod.folder = folder;
+                try {
+                    ReplayMod.instance = mod;
+                    PacketTypeRegistry registry = com.replaymod.core.versions.MCVer.getPacketTypeRegistry(false);
+                    ReplayMetaData metadata = new ReplayMetaData();
+                    metadata.setDuration(4000);
+                    metadata.setMcVersion("1.7.10");
+                    try (ReplayFile replay = mod.openReplay(null, input)) {
+                        try (ReplayOutputStream packets = replay.writePacketData()) {
+                            packets.write(100, widePacket(registry, bulk, mask));
+                            packets.write(900, widePacket(registry, bulk, mask));
+                            packets.write(1500, widePacket(registry, bulk, mask));
+                            packets.write(4000, widePacket(registry, bulk, mask));
+                        }
+                        replay.writeMetaData(registry, metadata);
+                        replay.writeMarkers(new java.util.HashSet<>(java.util.Arrays.asList(
+                                marker(901, MarkerProcessor.MARKER_NAME_START_CUT),
+                                marker(902, MarkerProcessor.MARKER_NAME_SPLIT),
+                                marker(1501, MarkerProcessor.MARKER_NAME_END_CUT),
+                                marker(4001, MarkerProcessor.MARKER_NAME_START_CUT),
+                                marker(4002, MarkerProcessor.MARKER_NAME_SPLIT))));
+                        replay.save();
+                    }
+                    byte[] original = Files.readAllBytes(input);
+                    java.util.List<Pair<Path, ReplayMetaData>> outputs = MarkerProcessor.apply(input, ignored -> {});
+                    assertEquals(2, outputs.size());
+                    assertArrayEquals(original, Files.readAllBytes(folder.resolve("raw/session.mcpr")));
+                    for (int i = 0; i < 2; i++) {
+                        Path path = outputs.get(i).getKey();
+                        assertEquals(folder.resolve("session_" + i + ".mcpr"), path);
+                        try (ReplayFile replay = mod.openReplay(path);
+                             ReplayInputStream packets = replay.getPacketData(com.replaymod.core.versions.MCVer.getPacketTypeRegistry(true))) {
+                            assertEquals(i == 0 ? 900 : 2499, replay.getMetaData().getDuration());
+                            PacketData data;
+                            int chunks = 0;
+                            while ((data = packets.readPacket()) != null) {
+                                try {
+                                    PacketType type = data.getPacket().getType();
+                                    if (type != PacketType.ChunkData && type != PacketType.BulkChunkData) continue;
+                                    if (chunks++ == 0) assertEquals(i == 0 ? 100 : 0, data.getTime());
+                                    if (mask == 0xffffff) {
+                                        assertEquals(bulk ? PacketType.BulkChunkData : PacketType.ChunkData, type);
+                                        byte[] bytes = new byte[data.getPacket().getBuf().readableBytes()];
+                                        data.getPacket().getBuf().getBytes(data.getPacket().getBuf().readerIndex(), bytes);
+                                        assertFalse(bulk ? com.replaymod.core.utils.LegacyChunkPacket.canSquashBulk(bytes)
+                                                : com.replaymod.core.utils.LegacyChunkPacket.canSquashSingle(bytes));
+                                    }
+                                } finally { data.release(); }
+                            }
+                            assertTrue(chunks >= 2);
+                            if (mask == 0xffffff) assertEquals(i == 0 ? 2 : 4, chunks);
+                        }
+                    }
+                } finally { ReplayMod.instance = previous; }
+            }
+        }
+    }
+
     @Test public void supportedNativeMasksStillApplyAutomaticCuts() throws Exception {
         Path folder=Files.createTempDirectory(Paths.get(".").toAbsolutePath(),"supported-mask-save-");
         Path input=folder.resolve("supported.mcpr");

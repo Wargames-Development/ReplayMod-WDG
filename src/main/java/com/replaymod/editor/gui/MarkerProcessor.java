@@ -128,7 +128,8 @@ public class MarkerProcessor {
         PacketTypeRegistry registry = MCVer.getPacketTypeRegistry(true);
         // Check before moving the recording or creating any split outputs. Widening a header
         // back afterwards cannot recover sections discarded by ReplayStudio's 16-section codec.
-        if (hasUnsupportedChunkMasks(path, registry)) {
+        boolean nativeTerrain = hasUnsupportedChunkMasks(path, registry);
+        if (nativeTerrain && !hasSeparateRecordings(path)) {
             ReplayModEditor.LOGGER.warn("Skipping replay cuts/splits for {}: chunk masks exceed 16 bits. "
                     + "The complete original recording has been preserved.", path);
             mod.runLater(() -> mod.printWarningToChat("replaymod.chat.unsupportedchunkmasks"));
@@ -154,7 +155,7 @@ public class MarkerProcessor {
                     .stream().sorted(Comparator.comparing(Marker::getTime)).collect(Collectors.toList());
             Iterator<Marker> markerIterator = markers.iterator();
             Iterator<String> outputFileSuffixes = getOutputSuffixes(inputReplayFile).iterator();
-            boolean anySplit = markers.stream().anyMatch(m -> MARKER_NAME_SPLIT.equals(m.getName()));
+            int packetIndex = 0, terrainStart = 0, worldStart = 0;
 
             int inputDuration = inputReplayFile.getMetaData().getDuration();
             ReplayInputStream replayInputStream = inputReplayFile.getPacketData(registry);
@@ -185,6 +186,7 @@ public class MarkerProcessor {
                             for (PacketData packet : packets) {
                                 replayOutputStream.write(0, normalizeSynthesized1710ChunkPacket(packet.getPacket()));
                             }
+                            if (nativeTerrain) copyTerrain(inputReplayFile, registry, worldStart, packetIndex, replayOutputStream, 0);
                         }
                         boolean hasFurtherOutputs = outputFileSuffixes.hasNext();
 
@@ -195,6 +197,7 @@ public class MarkerProcessor {
                                         cutFilter.release();
                                     }
                                     startCutOffset = nextMarker.getTime();
+                                    terrainStart = packetIndex;
                                     cutFilter = new ChunkSquashFilter();
                                 } else if (MARKER_NAME_END_CUT.equals(nextMarker.getName())) {
                                     timeOffset += nextMarker.getTime() - startCutOffset;
@@ -207,12 +210,15 @@ public class MarkerProcessor {
                                         for (PacketData packet : packets) {
                                             replayOutputStream.write(nextMarker.getTime() - timeOffset, normalizeSynthesized1710ChunkPacket(packet.getPacket()));
                                         }
+                                        if (nativeTerrain) copyTerrain(inputReplayFile, registry, Math.max(worldStart, terrainStart),
+                                                packetIndex, replayOutputStream, nextMarker.getTime() - timeOffset);
                                         cutFilter = null;
                                     }
                                 } else if (MARKER_NAME_SPLIT.equals(nextMarker.getName())) {
                                     splitCounter++;
                                     timeOffset = nextMarker.getTime();
                                     startCutOffset = timeOffset;
+                                    terrainStart = 0; // A new file needs the whole world's opening state.
                                     nextMarker = markerIterator.hasNext() ? markerIterator.next() : null;
                                     break;
                                 } else {
@@ -223,16 +229,20 @@ public class MarkerProcessor {
                                 continue;
                             }
 
-                            if (hasFurtherOutputs) {
+                            PacketType type = nextPacket.getPacket().getType();
+                            boolean terrain = nativeTerrain && isTerrain(type);
+                            if (type == PacketType.JoinGame || type == PacketType.Respawn) worldStart = packetIndex + 1;
+                            if (hasFurtherOutputs && !terrain) {
                                 squashFilter.onPacket(null, nextPacket);
                             }
                             if (cutFilter != null) {
-                                cutFilter.onPacket(null, nextPacket);
+                                if (!terrain) cutFilter.onPacket(null, nextPacket);
                             } else {
                                 replayOutputStream.write(nextPacket.getTime() - timeOffset, nextPacket.getPacket().copy());
                                 duration = nextPacket.getTime() - timeOffset;
                             }
                             nextPacket.release();
+                            packetIndex++;
                             nextPacket = replayInputStream.readPacket();
                             if (nextPacket != null) {
                                 progress.accept((float) nextPacket.getTime() / (float) inputDuration);
@@ -275,6 +285,46 @@ public class MarkerProcessor {
         }
 
         return outputPaths;
+    }
+
+    // Stop inserts a split inside a cut. A later Start ends that cut.
+    private static boolean hasSeparateRecordings(Path path) throws IOException {
+        try (ReplayFile replay = ReplayMod.instance.openReplay(path)) {
+            if (getOutputSuffixes(replay).size() < 2) return false;
+            boolean cutting = false;
+            for (Marker marker : replay.getMarkers().or(HashSet::new).stream()
+                    .sorted(Comparator.comparing(Marker::getTime)).collect(Collectors.toList())) {
+                if (MARKER_NAME_START_CUT.equals(marker.getName())) cutting = true;
+                if (MARKER_NAME_END_CUT.equals(marker.getName())) cutting = false;
+                if (cutting && MARKER_NAME_SPLIT.equals(marker.getName())) return true;
+            }
+            return false;
+        }
+    }
+
+    private static boolean isTerrain(PacketType type) {
+        return type == PacketType.ChunkData || type == PacketType.BulkChunkData || type == PacketType.UnloadChunk
+                || type == PacketType.BlockChange || type == PacketType.MultiBlockChange
+                || type == PacketType.UpdateTileEntity || type == PacketType.UpdateSign;
+    }
+
+    // Stream native chunks and their updates in wire order at the resume timestamp.
+    // Re-reading the raw archive bounds memory even for long multiplayer sessions.
+    private static void copyTerrain(ReplayFile replay, PacketTypeRegistry registry, int start, int end,
+                                    ReplayOutputStream output, int time) throws IOException {
+        try (ReplayInputStream input = replay.getPacketData(registry)) {
+            for (int i = 0; i < end; i++) {
+                PacketData data = input.readPacket();
+                if (data == null) throw new IOException("Incomplete replay while restoring terrain");
+                try {
+                    if (i >= start && isTerrain(data.getPacket().getType())) {
+                        output.write(time, data.getPacket().copy());
+                    }
+                } finally {
+                    data.release();
+                }
+            }
+        }
     }
 
     private static boolean hasUnsupportedChunkMasks(Path path, PacketTypeRegistry registry) throws IOException {
