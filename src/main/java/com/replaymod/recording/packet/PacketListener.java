@@ -82,6 +82,12 @@ public class PacketListener extends ChannelInboundHandlerAdapter {
 
     private final ExecutorService saveService = Executors.newSingleThreadExecutor();
     private final ReplayOutputStream packetOutputStream;
+    private final LodFolderRecorder lodFolders = new LodFolderRecorder(mc.mcDataDir,
+            bytes -> saveExtra(com.replaymod.replay.compat.DistantHorizonsReplay.MANIFEST, bytes));
+
+    public void recordLodFolder(int dimension, java.io.File folder) {
+        lodFolders.observe(dimension, folder);
+    }
 
     private final RecordingPacketQueue<Packet> recordingQueue = new RecordingPacketQueue<>(
             mc::isCallingFromMinecraftThread, task -> mc.addScheduledTask(task), this::savePacket);
@@ -250,6 +256,8 @@ public class PacketListener extends ChannelInboundHandlerAdapter {
         new Thread(() -> {
             core.runLater(guiSavingReplay::open);
 
+            // Finish optional discovery on this saving thread before closing the ordered writer.
+            lodFolders.finish();
             saveService.shutdown();
             try {
                 saveService.awaitTermination(10, TimeUnit.SECONDS);

@@ -17,7 +17,6 @@ import java.util.*;
 public final class DistantHorizonsReplay {
     public static final String MANIFEST = "wdg/lod-sources.json";
     private static final Map<Integer, String> sources = new HashMap<>();
-    private static final Map<PacketListener, Map<Integer, String>> recorded = new WeakHashMap<>();
     private static Object injector, override;
     private static Class<?> saveInterface;
     private static boolean active;
@@ -39,18 +38,14 @@ public final class DistantHorizonsReplay {
         if (!available() || active) return;
         try {
             Object world = worldProxy(); if (world == null || !(Boolean) call(world, "worldLoaded", new Class<?>[0])) return;
-            Map<Integer, String> folders = recorded.computeIfAbsent(listener, unused -> new HashMap<>());
-            boolean changed = false;
             for (Object level : (Iterable<?>) call(world, "getAllLoadedLevelWrappers", new Class<?>[0])) {
                 Object wrapped = call(level, "getWrappedMcObject", new Class<?>[0]);
                 File folder = (File) call(level, "getDhSaveFolder", new Class<?>[0]);
-                if (!(wrapped instanceof World) || folder == null || !folder.isDirectory()) continue;
-                String relative = relativeFolder(folder);
-                int dimension = ((World) wrapped).provider.dimensionId;
-                if (!relative.equals(folders.get(dimension))) { folders.put(dimension, relative); changed = true; }
+                if (wrapped instanceof World && folder != null) {
+                    listener.recordLodFolder(((World) wrapped).provider.dimensionId, folder);
+                }
             }
-            if (changed) listener.saveExtra(MANIFEST, new Gson().toJson(folders).getBytes(StandardCharsets.UTF_8));
-        } catch (ReflectiveOperationException | IOException error) {
+        } catch (ReflectiveOperationException error) {
             com.replaymod.compat.ReplayModCompat.LOGGER.debug("DH replay cache discovery is not ready", error);
         }
     }
@@ -90,7 +85,10 @@ public final class DistantHorizonsReplay {
         return found;
     }
     public static String relativeFolder(File folder) throws IOException {
-        Path root = Minecraft.getMinecraft().mcDataDir.getCanonicalFile().toPath(), path = folder.getCanonicalFile().toPath();
+        return relativeFolder(Minecraft.getMinecraft().mcDataDir, folder);
+    }
+    public static String relativeFolder(File instance, File folder) throws IOException {
+        Path root = instance.getCanonicalFile().toPath(), path = folder.getCanonicalFile().toPath();
         if (!path.startsWith(root.resolve("Distant_Horizons_server_data")) && !path.startsWith(root.resolve("saves"))) throw new IOException("Choose a Distant Horizons cache inside this Minecraft instance.");
         return root.relativize(path).toString();
     }
