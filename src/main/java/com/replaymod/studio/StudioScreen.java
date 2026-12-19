@@ -107,7 +107,7 @@ public abstract class StudioScreen extends GuiScreen {
                 GuiButton button = (GuiButton) value;
                 if (button.visible && hit(x, y, button.xPosition, button.yPosition, button.width, button.height)) {
                     control = button;
-                    help = button.displayString + "\n" + StudioHelp.button(getClass().getSimpleName(), button.id, button.displayString);
+                    help = buttonHelp(button);
                     break;
                 }
             }
@@ -121,6 +121,9 @@ public abstract class StudioScreen extends GuiScreen {
         }
         if (control != hoverControl) { hoverControl = control; hoverSince = now; }
         return control != null && now - hoverSince >= 500 ? help : null;
+    }
+    protected String buttonHelp(GuiButton button) {
+        return button.displayString + "\n" + StudioHelp.button(getClass().getSimpleName(), button.id, button.displayString);
     }
     protected String fieldHelp(int index) { return StudioHelp.field(getClass().getSimpleName(), index); }
     private void drawHelp(int x, int y) {

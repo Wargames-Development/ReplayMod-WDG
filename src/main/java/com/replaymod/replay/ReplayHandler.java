@@ -105,6 +105,7 @@ public class ReplayHandler {
      * The position at which the camera should be located after the next jump.
      */
     private Location targetCameraPosition;
+    private int targetCameraDimension;
 
     private UUID spectating;
     private EditorSeek editorSeek;
@@ -325,6 +326,22 @@ public class ReplayHandler {
         spectateEntity(null);
     }
 
+    /** Take a single position sample so subsequent player movement leaves the camera free. */
+    public void flyToPlayer(EntityPlayer player) {
+        CameraEntity camera = getCameraEntity();
+        if (camera == null) return;
+        spectateCamera();
+        camera.roll = 0;
+        camera.setCameraPosRot(flyToPosition(player.posX, player.posY + 1.62 - player.yOffset,
+                player.posZ, player.rotationYaw));
+    }
+
+    static Location flyToPosition(double x, double eyeY, double z, float yaw) {
+        double angle = Math.toRadians(yaw);
+        return new Location(x + 3 * Math.sin(angle), eyeY + 1, z - 3 * Math.cos(angle),
+                yaw, (float) Math.toDegrees(Math.atan2(1, 3)));
+    }
+
     /**
      * Returns whether the current view entity is the camera entity.
      * @return {@code true} if the camera is the view entity, {@code false} otherwise
@@ -345,9 +362,15 @@ public class ReplayHandler {
         return spectating;
     }
 
+    private void rememberCameraPosition(CameraEntity cam) {
+        targetCameraPosition = cam == null ? null :
+                new Location(cam.posX, cam.posY, cam.posZ, cam.rotationYaw, cam.rotationPitch);
+        if (cam != null) targetCameraDimension = cam.worldObj.provider.dimensionId;
+    }
+
     public void moveCameraToTargetPosition() {
         CameraEntity cam = getCameraEntity();
-        if (cam != null && targetCameraPosition != null) {
+        if (cam != null && targetCameraPosition != null && cam.worldObj.provider.dimensionId == targetCameraDimension) {
             cam.setCameraPosRot(targetCameraPosition);
         }
     }
@@ -372,8 +395,7 @@ public class ReplayHandler {
         if (editorSeek == null) editorSeek = new EditorSeek(new EditorSeek.Backend() {
             @Override public int position() { return fullReplaySender.currentTimeStamp(); }
             @Override public void begin() {
-                CameraEntity camera = getCameraEntity();
-                if (camera != null) targetCameraPosition = new Location(camera.posX, camera.posY, camera.posZ, camera.rotationYaw, camera.rotationPitch);
+                rememberCameraPosition(getCameraEntity());
                 editorWasAsync |= fullReplaySender.isAsyncMode();
                 fullReplaySender.setSyncModeAndWait(); fullReplaySender.stopHurrying(); fullReplaySender.setReplaySpeed(0);
                 com.replaymod.replay.compat.ReplayEffects.beginSeek();
@@ -442,15 +464,7 @@ public class ReplayHandler {
             mc.displayGuiScreen(null);
         }
 
-        if (retainCameraPosition) {
-            CameraEntity cam = getCameraEntity();
-            if (cam != null) {
-                targetCameraPosition = new Location(cam.posX, cam.posY, cam.posZ,
-                        cam.rotationYaw, cam.rotationPitch);
-            } else {
-                targetCameraPosition = null;
-            }
-        }
+        rememberCameraPosition(retainCameraPosition ? getCameraEntity() : null);
 
         // Camera-path playback and rendering own the sender in synchronous mode.
         // Seeking from the overlay must not start an async worker behind their back.

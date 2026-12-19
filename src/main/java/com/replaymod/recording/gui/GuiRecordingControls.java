@@ -1,6 +1,5 @@
 package com.replaymod.recording.gui;
 
-import com.replaymod.core.ReplayMod;
 import com.replaymod.core.utils.Utils;
 import com.replaymod.core.versions.MCVer;
 import com.replaymod.editor.gui.MarkerProcessor;
@@ -18,16 +17,17 @@ import net.minecraft.client.gui.GuiScreen;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class GuiRecordingControls extends EventRegistrations {
-    private ReplayMod core;
+    private Supplier<PacketListener> start;
+    private Runnable stop;
     private PacketListener packetListener;
     private boolean paused;
     private boolean stopped;
     private int lastControlTime;
 
-    // Controls take effect after the last recorded packet. Keep Stop, Split and
-    // Start ordered even when the server sends nothing between clicks.
+    // Keep Pause and Resume ordered even when no packets arrive between clicks.
     private void mark(String name) {
         lastControlTime = Math.max(lastControlTime, (int) packetListener.getCurrentDuration()) + 1;
         packetListener.addMarker(name, lastControlTime);
@@ -49,24 +49,25 @@ public class GuiRecordingControls extends EventRegistrations {
     private GuiButton buttonStartStop = new GuiButton(panel).onClick(() -> {
         if (Utils.ifMinimalModeDoPopup(panel, () -> {})) return;
         if (stopped) {
-            paused = false;
-            mark(MarkerProcessor.MARKER_NAME_END_CUT);
-            core.printInfoToChat("replaymod.chat.recordingstarted");
+            packetListener = start.get();
+            if (packetListener == null) return;
+            lastControlTime = 0;
+            paused = stopped = false;
         } else {
-            if (!paused) {
-                mark(MarkerProcessor.MARKER_NAME_START_CUT);
-            }
-            mark(MarkerProcessor.MARKER_NAME_SPLIT);
+            stop.run();
+            packetListener = null;
+            paused = stopped = true;
         }
-        stopped = !stopped;
         updateState();
     }).setSize(98, 20);
 
-    public GuiRecordingControls(ReplayMod core, PacketListener packetListener, boolean autoStart) {
-        this.core = core;
+    public GuiRecordingControls(PacketListener packetListener,
+                                Supplier<PacketListener> start, Runnable stop) {
         this.packetListener = packetListener;
 
-        paused = stopped = !autoStart;
+        this.start = start;
+        this.stop = stop;
+        paused = stopped = packetListener == null;
 
         updateState();
     }
@@ -96,13 +97,5 @@ public class GuiRecordingControls extends EventRegistrations {
                 pos(panel, width / 2 - 100, yPos.apply(height) + 16 + 8);
             }
         }).addElements(null, panel);
-    }
-
-    public boolean isPaused() {
-        return paused;
-    }
-
-    public boolean isStopped() {
-        return stopped;
     }
 }

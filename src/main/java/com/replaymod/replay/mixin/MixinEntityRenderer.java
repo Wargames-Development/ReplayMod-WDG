@@ -18,12 +18,16 @@ public class MixinEntityRenderer {
     @Inject(method = "renderWorld", at = @At("HEAD"))
     private void replayMod$seatCamera(float partial,long finishTime,CallbackInfo ci) {
         if(replayMod$seatView!=null) { replayMod$seatView.restore(); replayMod$seatView=null; }
+        CameraEntity.restoreFreeView(mc);
         if(mc.thePlayer instanceof CameraEntity && mc.renderViewEntity!=mc.thePlayer && mc.gameSettings.thirdPersonView==0)
             replayMod$seatView=com.replaymod.replay.compat.ReplayRiders.firstPerson(mc.renderViewEntity,partial);
+        com.replaymod.replay.compat.ReplayTerrainHandoff.beginFrame(mc,partial);
     }
     @Inject(method = "renderWorld", at = @At("RETURN"))
     private void replayMod$restoreSeatCamera(float partial,long finishTime,CallbackInfo ci) {
         if(replayMod$seatView!=null) { replayMod$seatView.restore(); replayMod$seatView=null; }
+        if (com.replaymod.studio.StudioPreview.isCapturing() && mc.currentScreen instanceof com.replaymod.studio.CinematicEditor)
+            ((com.replaymod.studio.CinematicEditor) mc.currentScreen).worldRendered();
     }
     // Angelica redirects Minecraft's call to updateCameraAndRender to skip
     // iconified windows. Enter at the callee instead of competing for that call.

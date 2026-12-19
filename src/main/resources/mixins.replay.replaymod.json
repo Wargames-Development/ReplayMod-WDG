@@ -14,6 +14,8 @@
     "MixinFMURShakeClock_FMUR",
     "MixinDHReplayChunks_DH",
     "MixinDHReplayMigration_DH",
+    "MixinDhReplayProjection_DH",
+    "MixinDhReplayTerrain_DH",
     "MixinFMLClientHandler",
     "MixinKeyboardListener",
     "MixinPlayerControllerMP",

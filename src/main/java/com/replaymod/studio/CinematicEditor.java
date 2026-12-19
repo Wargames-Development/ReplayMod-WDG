@@ -35,6 +35,8 @@ public final class CinematicEditor extends StudioScreen {
     private boolean showSamples;
     private boolean leavingWorkspace, settingsLoaded;
     private long nextViewerFrame;
+    private boolean previewFrameReady;
+    private long previewRequestedAt, previewRenderStartedAt;
     public boolean ownsWorkspace(ReplayHandler handler) { return replay == handler && !leavingWorkspace; }
     private double viewerAspect = 16.0 / 9;
     private int previewFps = 60, dragSplitter, panTrack, panMouseButton;
@@ -94,9 +96,34 @@ public final class CinematicEditor extends StudioScreen {
         initGui();
         if (focus >= 0 && focus < fields.size()) { fields.get(focus).setFocused(true); fields.get(focus).setCursorPosition(caret); }
     }
+    /** Seek without starting the playback timer. A rewind may replace the whole client world. */
+    public void preparePreview(long from, Integer sourceTime) {
+        if (!net.minecraft.client.renderer.OpenGlHelper.isFramebufferEnabled())
+            throw new IllegalStateException("Enable framebuffer support in Minecraft's video settings to preview.");
+        previewFrameReady = false;
+        previewRequestedAt = System.nanoTime();
+        previewRenderStartedAt = 0;
+        nextViewerFrame = 0;
+        pendingSeek = soughtSource = -1;
+        cursor = from;
+        syncCursor();
+        replay.getReplaySender().setReplaySpeed(0);
+        if (sourceTime != null && (mc.theWorld == null || mc.thePlayer == null || replay.getReplaySender().isAsyncMode()
+                || replay.getReplaySender().currentTimeStamp() != sourceTime)) {
+            replay.requestEditorSeek(sourceTime, false, this);
+        }
+    }
+
     public void renderViewer(net.minecraft.client.renderer.EntityRenderer renderer, float partial) {
+        previewFrameReady = false;
         updateEditorFrame();
-        attempt(replay::tickEditorSeek);
+        attempt(() -> {
+            try { replay.tickEditorSeek(); }
+            catch (IllegalStateException | IllegalArgumentException failure) {
+                pathing.stopPreview();
+                throw failure;
+            }
+        });
         if (!replay.isEditorSeeking() && SEEK_NOTICE.equals(message)) message = "";
         if (replay.isEditorSeekRunning()) return;
         if (replay.isEditorSeeking() && seekCameraPath) applyCameraAt(cursor);
@@ -104,19 +131,46 @@ public final class CinematicEditor extends StudioScreen {
             if (seekCameraPath) applyCameraAt(cursor);
             soughtSource = -1;
         }
-        if (mc.currentScreen != this || mc.theWorld == null) return;
+        if (mc.currentScreen != this || mc.theWorld == null || mc.thePlayer == null) return;
+        if (pathing.isPreparingPreview() && replay.isEditorSeeking()) return;
         long now = System.nanoTime();
         if (now < nextViewerFrame) return;
         nextViewerFrame = now + 1_000_000_000L / Math.max(1, previewFps);
         if (!net.minecraft.client.renderer.OpenGlHelper.isFramebufferEnabled()) {
+            if (pathing.isPreparingPreview()) pathing.stopPreview();
             message = "Enable framebuffer support in Minecraft's video settings to see the camera viewer.";
             return;
         }
-        com.replaymod.replay.compat.DistantHorizonsReplay.tickPreview();
+        if (pathing.isPreparingPreview()) {
+            if (previewRenderStartedAt == 0) previewRenderStartedAt = now;
+            applyCameraAt(cursor);
+        }
         int[] rect = layout.preview(fullscreenViewer, viewerAspect);
         int width = Math.max(1, (int) Math.round(rect[2] * mc.displayWidth / (double) canvasWidth));
         int height = Math.max(1, (int) Math.round(rect[3] * mc.displayHeight / (double) canvasHeight));
         viewer.render(renderer, partial, width, height);
+    }
+    /** A cached texture or a loading-screen-only render must not release the preview clock. */
+    public void worldRendered() {
+        previewFrameReady = pathing.isPreparingPreview() && !replay.isEditorSeeking()
+                && mc.currentScreen == this && mc.theWorld != null && mc.thePlayer != null
+                && mc.renderViewEntity != null && mc.renderViewEntity.worldObj == mc.theWorld;
+    }
+    private void drawViewer(int[] area) {
+        viewer.draw(area, preferences.fillViewer);
+        viewerDrawn();
+    }
+    void viewerDrawn() {
+        if (previewFrameReady && pathing.isPreparingPreview() && mc.currentScreen == this && !replay.isEditorSeeking()) {
+            previewFrameReady = false;
+            long now = System.nanoTime();
+            if (previewRenderStartedAt != 0 && now - previewRequestedAt >= 500_000_000L) {
+                ReplayModReplay.LOGGER.info("Studio preview waited {} ms for the replay and {} ms for the first viewer frame",
+                        (previewRenderStartedAt - previewRequestedAt) / 1_000_000L,
+                        (now - previewRenderStartedAt) / 1_000_000L);
+            }
+            attempt(pathing::previewFrameShown);
+        }
     }
     public static void restorePreviewWorkspace() {
         CinematicEditor editor = previewWorkspace;
@@ -141,13 +195,14 @@ public final class CinematicEditor extends StudioScreen {
     private ShotTiming timing() { return new ShotTiming(timeline()); }
     private java.util.SortedSet<Long> visibleShotTimes() { return ShotGroups.visibleTimes(timeline(),showSamples); }
     public long automaticShotStart() { return model().times().isEmpty()?0:Math.min(Integer.MAX_VALUE,model().times().last()+50); }
+    long videoCursor() { return cursor; }
     private ShotTiming.Span activeSpan() { return draggedRange != null ? new ShotTiming.Span(draggedRange.start, draggedRange.end, rangeFrom, rangeTo) : timing().at(timingSelection >= 0 ? timingSelection : selected >= 0 ? selected : cursor); }
     public void timingApplied(long from, long to, boolean preview) {
         timingSelection = from;
         message = ""; pendingSeek = -1; selected = -1; appliedInspector = null;
         mc.displayGuiScreen(this);
-        select(from, true);
-        if (preview) { pendingSeek = -1; previewEnd = to; syncCursor(); previewWorkspace = this; pathing.playPauseButton.onClick(); }
+        select(from, !preview);
+        if (preview) { previewEnd = to; syncCursor(); previewWorkspace = this; pathing.playPauseButton.onClick(); }
     }
     public void focusReplayClock() { for (GuiTextField field : fields) field.setFocused(false); source.setFocused(true); }
     public void goToMarker(com.replaymod.replaystudio.data.Marker marker) {
@@ -260,7 +315,7 @@ public final class CinematicEditor extends StudioScreen {
     @Override protected void drawContent(int mouseX, int mouseY, float partialTicks) {
         drawRect(-1, -1, canvasWidth + 1, canvasHeight + 1, StudioPalette.VIEWER);
         if (fullscreenViewer) {
-            viewer.draw(layout.viewerArea(true), preferences.fillViewer);
+            drawViewer(layout.viewerArea(true));
             return;
         }
         panel(0, 0, canvasWidth, 40, "");
@@ -273,9 +328,9 @@ public final class CinematicEditor extends StudioScreen {
         drawRect(0, layout.timelineTop + 2, canvasWidth, layout.timelineTop + 38, BAR);
         int[] image = layout.viewerArea(false);
         drawRect(image[0], image[1], image[0] + image[2], image[1] + image[3], StudioPalette.VIEWER);
-        viewer.draw(image, preferences.fillViewer);
+        drawViewer(image);
         boolean playing = pathing.isPreviewPlaying();
-        String state = playing ? "Playing" : "Paused";
+        String state = playing ? "Playing" : pathing.isPreparingPreview() ? "Loading world..." : "Paused";
         if (replay.isEditorSeeking()) {
             int current = replay.getReplaySender().currentTimeStamp();
             int target = replay.editorSeekTarget();
@@ -295,7 +350,7 @@ public final class CinematicEditor extends StudioScreen {
         for (int row = 0; row < layout.shotRows && row + listOffset < times.size(); row++) {
             long time = times.get(row + listOffset); int top = 78 + row * 26;
             row(8, top - 2, layout.libraryWidth - 16, 25, row, time == selected, hit(mouseX, mouseY, 8, top - 2, layout.libraryWidth - 16, 25));
-            diamond(18, top + 5, 4, time == selected ? StudioPalette.PLAYHEAD : ACCENT);
+            TimelineGraphics.diamond(18, top + 5, 4, time == selected ? StudioPalette.PLAYHEAD : ACCENT);
             label(StudioTime.format(time) + (timeline().isSpectatorKeyframe(time) ? "  First person" : ""), 29, top, TEXT);
             Integer stamp = timeline().getTimePath().getValue(TimestampProperty.PROPERTY, time).orElse(null);
             label(stamp == null ? "Replay: unset" : "Replay " + StudioTime.format(stamp), 29, top + 12, MUTED);
@@ -337,7 +392,7 @@ public final class CinematicEditor extends StudioScreen {
         for (Object value : buttonList) {
             net.minecraft.client.gui.GuiButton button = (net.minecraft.client.gui.GuiButton) value;
             if (button.id == 15 || button.id == 35) { button.enabled = !seeking; button.displayString = seeking ? "Updating..." : button.id == 15 ? "Add [I]" : "End [O]"; }
-            if (button.id == 2 || button.id == 3 || button.id == 7 || button.id == 22) button.enabled = !seeking;
+            if (button.id == 2 || button.id == 3 || button.id == 7 || button.id == 22) button.enabled = !seeking && !pathing.isPreparingPreview();
             if (button.id == 3) {
                 button.displayString = playing ? "Pause [Space]" : "Play [Space]";
                 if (button instanceof FlatButton) ((FlatButton) button).glyph(playing ? PAUSE_ICON : PLAY_ICON).highlight(playing);
@@ -349,12 +404,6 @@ public final class CinematicEditor extends StudioScreen {
         drawRect(12, top, TRACK_LEFT - 4, top + TRACK_HEIGHT, BAR);
         drawRect(12, top, 14, top + TRACK_HEIGHT, color);
         label(name, 23, top + 18, TEXT);
-    }
-    private void diamond(int x, int y, int radius, int color) {
-        for (int dy = -radius; dy <= radius; dy++) {
-            int half = radius - Math.abs(dy);
-            drawRect(x - half, y + dy, x + half + 1, y + dy + 1, color);
-        }
     }
     private long overviewDuration() { return Math.max(visibleStart + visibleDuration, Math.max(10000, model().times().isEmpty() ? 0 : model().times().last() + 1000)); }
     private void drawOverview() {
@@ -416,7 +465,7 @@ public final class CinematicEditor extends StudioScreen {
         if (shots) for (long time : visibleShotTimes()) {
             if (time < start || time > start + range) continue;
             int px = left + (int) ((time - start) * width / range);
-            diamond(px, top + 28, 5, time == selected ? StudioPalette.PLAYHEAD : ACCENT);
+            TimelineGraphics.diamond(px, top + 28, 5, time == selected ? StudioPalette.PLAYHEAD : ACCENT);
         }
         if (!shots && markers != null) for (com.replaymod.replaystudio.data.Marker marker : markers) {
             if (marker.getTime() < start || marker.getTime() > start + range) continue;
@@ -750,6 +799,7 @@ public final class CinematicEditor extends StudioScreen {
             case 1: mc.displayGuiScreen(new ReplayLibrary(this)); break;
             case 2: escape(); break;
             case 3:
+                if (pathing.isPreparingPreview()) { pathing.stopPreview(); previewWorkspace = null; break; }
                 if (!pathing.isPreviewPlaying()) requireAppliedInspector();
                 if (timeline().getPositionPath().getSegments().isEmpty() || timeline().getTimePath().getSegments().isEmpty()) throw new IllegalArgumentException("Add at least two shots before previewing.");
                 if (pathing.isPreviewPlaying()) cursor = pathing.getPreviewTime();
@@ -887,6 +937,7 @@ public final class CinematicEditor extends StudioScreen {
         try { mc.displayGuiScreen(null); } finally { leavingWorkspace = false; }
     }
     @Override public void onGuiClosed() {
+        previewFrameReady = false;
         if (restoreWindowedViewer) { fullscreenViewer = false; restoreViewerWindow(); }
         replay.releaseEditorSender(); settingsLoaded = false;
         viewer.release(); saveLayout();

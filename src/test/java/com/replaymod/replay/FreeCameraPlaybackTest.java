@@ -1,6 +1,16 @@
 package com.replaymod.replay;
 
 import com.replaymod.replay.gui.overlay.GuiReplayOverlay;
+import com.replaymod.replay.camera.CameraEntity;
+import com.replaymod.replay.camera.SpectatorCameraController;
+import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.network.play.server.S01PacketJoinGame;
+import net.minecraft.network.play.server.S07PacketRespawn;
+import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S1BPacketEntityAttach;
+import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.WorldSettings.GameType;
+import net.minecraft.world.WorldType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.MouseHelper;
@@ -11,6 +21,46 @@ import java.lang.reflect.Proxy;
 import static org.junit.Assert.*;
 
 public class FreeCameraPlaybackTest {
+    @Test public void recordedInteractionsAndVehicleCorrectionsNeverRetargetTheObserver() throws Exception {
+        for (boolean async : new boolean[]{false, true}) {
+            FullReplaySender sender = allocate(FullReplaySender.class);
+            Handler replay = allocate(Handler.class);
+            set(sender, FullReplaySender.class, "replayHandler", replay);
+            set(sender, FullReplaySender.class, "asyncMode", async);
+            sender.processPacket(new S01PacketJoinGame(42, GameType.SURVIVAL, false, 0,
+                    EnumDifficulty.NORMAL, 12, WorldType.DEFAULT));
+            // The sender can get ahead of client-side camera creation.
+            S08PacketPlayerPosLook spawn = new S08PacketPlayerPosLook(0, 70, 0, 90, 0, true);
+            assertSame(spawn, sender.processPacket(spawn));
+            assertTrue(sender.hasWorldLoaded);
+            assertNull(sender.processPacket(spawn));
+            replay.camera = allocate(CameraEntity.class);
+            replay.camera.posX = 5000;
+            S1BPacketEntityAttach mount = new S1BPacketEntityAttach();
+            assertSame(mount, sender.processPacket(mount));
+            assertNull(sender.processPacket(new S08PacketPlayerPosLook(5, 75, 0, 45, 10, false)));
+            assertNull(sender.processPacket(new S08PacketPlayerPosLook(5001, 70, 0, 0, 0, true)));
+            assertEquals(5000, replay.camera.posX, 0);
+            sender.processPacket(new S07PacketRespawn(413023, EnumDifficulty.NORMAL, WorldType.DEFAULT, GameType.SURVIVAL));
+            assertSame(spawn, sender.processPacket(spawn));
+            assertNull(sender.processPacket(spawn));
+        }
+    }
+
+    @Test public void vehicleViewOverrideCannotTakeOverFreeFlightButExplicitSpectatingStillWorks() throws Exception {
+        Host mc = allocate(Host.class);
+        CameraEntity camera = allocate(CameraEntity.class);
+        mc.thePlayer = camera;
+        EntityOtherPlayerMP player = allocate(EntityOtherPlayerMP.class);
+        mc.renderViewEntity = player;
+        CameraEntity.restoreFreeView(mc);
+        assertSame(camera, mc.renderViewEntity);
+        camera.setCameraController(new SpectatorCameraController(camera));
+        mc.renderViewEntity = player;
+        CameraEntity.restoreFreeView(mc);
+        assertSame(player, mc.renderViewEntity);
+    }
+
     @Test public void lateFmurAmmoScreenCannotReleaseTheMouseBetweenRapidPauseResumePresses() throws Exception {
         ReplayModReplay previous=ReplayModReplay.instance;
         try {

@@ -208,6 +208,7 @@ public class GuiPathing {
     private final ReplayHandler replayHandler;
     public final GuiReplayOverlay overlay;
     private final RealtimeTimelinePlayer player;
+    private Runnable pendingPreview;
 
     // Whether any error which occured during entity tracker loading has already been shown to the user
     private boolean errorShown;
@@ -270,35 +271,49 @@ public class GuiPathing {
                             startTime = 0;
                         }
                     }
-                    ListenableFuture<Void> future = player.start(timeline, startTime);
-                    overlay.setCloseable(false);
-                    overlay.setMouseVisible(true);
-                    core.printInfoToChat("replaymod.chat.pathstarted");
-                    Futures.addCallback(future, new FutureCallback<Void>() {
-                        @Override
-                        public void onSuccess(@Nullable Void result) {
-                            // The editor may draw between timer ticks and never
-                            // observe the final active frame. Publish it explicitly.
-                            long end = player.getPlaybackPosition();
-                            GuiPathing.this.timeline.setCursorPosition((int) end);
-                            com.replaymod.studio.CinematicEditor.previewFinished(GuiPathing.this, end);
-                            if (future.isCancelled()) {
-                                core.printInfoToChat("replaymod.chat.pathinterrupted");
-                            } else {
-                                core.printInfoToChat("replaymod.chat.pathfinished");
-                            }
-                            overlay.setCloseable(true);
-                        }
-
-                        @Override
-                        public void onFailure(Throwable t) {
-                            if (!(t instanceof CancellationException)) {
-                                t.printStackTrace();
-                            }
-                            overlay.setCloseable(true);
-                        }
-                    });
+                    if (getMinecraft().currentScreen instanceof com.replaymod.studio.CinematicEditor) {
+                        com.replaymod.studio.CinematicEditor editor =
+                                (com.replaymod.studio.CinematicEditor) getMinecraft().currentScreen;
+                        int from = startTime;
+                        Integer source = ignoreTimeKeyframes ? null :
+                                timePath.getValue(TimestampProperty.PROPERTY, from).orElse(null);
+                        editor.preparePreview(from, source);
+                        pendingPreview = () -> play(timeline, from);
+                    } else {
+                        play(timeline, startTime);
+                    }
                 }
+            }
+
+            private void play(Timeline timeline, int startTime) {
+                ListenableFuture<Void> future = player.start(timeline, startTime);
+                overlay.setCloseable(false);
+                overlay.setMouseVisible(true);
+                core.printInfoToChat("replaymod.chat.pathstarted");
+                Futures.addCallback(future, new FutureCallback<Void>() {
+                    @Override
+                    public void onSuccess(@Nullable Void result) {
+                        // The editor may draw between timer ticks and never
+                        // observe the final active frame. Publish it explicitly.
+                        long end = player.getPlaybackPosition();
+                        GuiPathing.this.timeline.setCursorPosition((int) end);
+                        com.replaymod.studio.CinematicEditor.previewFinished(GuiPathing.this, end);
+                        if (future.isCancelled()) {
+                            core.printInfoToChat("replaymod.chat.pathinterrupted");
+                        } else {
+                            core.printInfoToChat("replaymod.chat.pathfinished");
+                        }
+                        overlay.setCloseable(true);
+                    }
+
+                    @Override
+                    public void onFailure(Throwable t) {
+                        if (!(t instanceof CancellationException)) {
+                            t.printStackTrace();
+                        }
+                        overlay.setCloseable(true);
+                    }
+                });
             }
         });
 
@@ -592,8 +607,16 @@ public class GuiPathing {
     }
 
     public boolean isPreviewPlaying() { return player.isActive(); }
+    public boolean isPreparingPreview() { return pendingPreview != null; }
+    public void previewFrameShown() {
+        Runnable start = pendingPreview;
+        if (start == null || replayHandler.isEditorSeeking()) return;
+        pendingPreview = null;
+        start.run();
+    }
     public long getPreviewTime() { return player.getPlaybackPosition(); }
     public void stopPreview() {
+        pendingPreview = null;
         if (player.isActive()) player.getFuture().cancel(false);
     }
 

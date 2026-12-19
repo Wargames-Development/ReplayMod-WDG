@@ -18,7 +18,9 @@ public final class ReplayModLateMixins implements ILateMixinLoader {
         if (loadedMods.contains("angelica")) mixins.addAll(Arrays.asList(
             "MixinAngelicaCloudClock", "MixinAngelicaShaderTimer", "MixinAngelicaShaderFrameCounter",
             "MixinAngelicaShaderHand", "MixinAngelicaTerrain", "MixinAngelicaTerrainUploads",
-            "MixinAngelicaVisibility", "MixinAngelicaShadow"));
+            "MixinAngelicaVisibility", "MixinAngelicaShadow", "MixinAngelicaReplayChunks"));
+        if (loadedMods.contains("angelica") && loadedMods.contains("distanthorizons"))
+            mixins.add("MixinAngelicaLodFade");
         if (loadedMods.contains("flansmod")) mixins.add("MixinFMURSoundClock_FMUR");
         if (loadedMods.contains("wgqol")) mixins.add("MixinWGQOLProfileHud");
         if (loadedMods.contains("distanthorizons") && loadedMods.contains("mcheli")) mixins.add("MixinDhReplayAircraftVisibility");

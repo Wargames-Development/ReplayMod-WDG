@@ -64,6 +64,8 @@ public final class StudioLodSources extends StudioScreen {
     @Override protected void build() {
         button(1, 36, 450, 120, "Previous"); button(2, 166, 450, 120, "Next");
         button(3, 36, 488, 180, "Back to library"); styledButton(4, 594, 488, 330, "Save LOD source + open replay").highlight(true);
+        if (selected.isEmpty() && cpw.mods.fml.common.Loader.isModLoaded("hbm"))
+            button(5, 230, 488, 350, "Open without linking a cache (NTM Space)");
     }
     @Override protected void drawContent(int x, int y, float partialTicks) {
         drawRect(0, 0, 960, 540, BACKGROUND);
@@ -120,6 +122,10 @@ public final class StudioLodSources extends StudioScreen {
         if (id == 1) offset = Math.max(0, offset - 10);
         if (id == 2) offset = Math.min(Math.max(0, candidates.size() - 10), offset + 10);
         if (id == 3) escape();
+        if (id == 5) {
+            try { ReplayModReplay.instance.startReplay(recording); }
+            catch (IOException error) { throw new IllegalStateException("Could not open replay: " + error.getMessage(), error); }
+        }
         if (id == 4) {
             if (selected.isEmpty()) throw new IllegalArgumentException("Select the recorded world's LOD cache before opening.");
             try {

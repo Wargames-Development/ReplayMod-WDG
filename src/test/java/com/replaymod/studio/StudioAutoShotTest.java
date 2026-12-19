@@ -12,6 +12,36 @@ import java.lang.reflect.Field;
 import static org.junit.Assert.*;
 
 public class StudioAutoShotTest {
+    @Test public void overviewUsesVideoTimeAndSelectsDraftPointsWithoutEditingPlacedShots() throws Exception {
+        try (TestTimeline fixture = new TestTimeline()) {
+            StudioAutoShot screen = screen();
+            screen.activate(11);
+            AutomatedShot.place(fixture.timeline, (AutomatedShot.Plan) get(screen, "proposal"));
+            Object undo = fixture.timeline.getTimeline().peekUndoStack();
+            screen.fields.get(0).setText("0:06.050");
+            screen.fields.get(2).setText("0:16.000");
+            screen.fields.get(3).setText("0:22.000");
+            screen.activate(11);
+            AutomatedShot.Plan draft = (AutomatedShot.Plan) get(screen, "proposal");
+            ShotOverview overview = new ShotOverview(fixture.timeline, 3000, null);
+            set(screen, "overview", overview);
+            for (int width : new int[]{1120, 1600}) {
+                overview.layout(width, 720, "0:06.050", "6");
+                assertEquals(6000, overview.existingTime(overview.pixel(6000) - 2));
+                assertTrue(overview.pixel(6000) < overview.pixel(draft.start()));
+                assertTrue(overview.pixel(draft.end()) < width - 36);
+                int x = overview.pixel(draft.handles.get(2).time);
+                int y = 720 - 153 + 60;
+                assertEquals(-1, overview.pick(draft, x, y - 17));
+                screen.clicked(x, y, 0);
+                assertEquals(2, get(screen, "selectedPoint"));
+                overview.layout(width, 720, "0:", "6");
+                assertEquals(-1, overview.pick(draft, x, y));
+            }
+            assertSame(undo, fixture.timeline.getTimeline().peekUndoStack());
+        }
+    }
+
     @Test public void reopeningPlacedShotRestoresFullPrecisionControlsAndDoesNotChangeTheTimeline() throws Exception {
         try(TestTimeline fixture=new TestTimeline()) {
             StudioAutoShot original=screen();

@@ -45,6 +45,58 @@ public class PreviewPlaybackTest {
     }
     @AfterClass public static void restoreOwner() throws Exception { set(null,Loader.class,"instance",previousLoader); }
 
+    @Test public void loadingAndCachedFramesCannotConsumeTheBeginningOfAShot() throws Exception {
+        Fixture f = new Fixture();
+        CinematicEditor editor = allocate(CinematicEditor.class);
+        GuiPathing controls = allocate(GuiPathing.class);
+        set(controls, GuiPathing.class, "replayHandler", f.handler);
+        set(editor, CinematicEditor.class, "pathing", controls);
+        set(editor, CinematicEditor.class, "replay", f.handler);
+        editor.mc = f.host;
+        f.host.currentScreen = editor;
+        Runnable start = () -> f.player.start(f.timeline, 1500);
+        set(controls, GuiPathing.class, "pendingPreview", start);
+
+        // The old viewer texture may still be drawn throughout a long rewind.
+        for (int i = 0; i < 200; i++) editor.viewerDrawn();
+        assertSame(f.original, f.host.timer);
+        f.host.theWorld = allocate(net.minecraft.client.multiplayer.WorldClient.class);
+        f.host.renderViewEntity = f.host.thePlayer = allocate(com.replaymod.replay.camera.CameraEntity.class);
+        editor.worldRendered(); // Camera still belongs to the old world.
+        editor.viewerDrawn();
+        assertFalse(f.player.isActive());
+        f.host.thePlayer.worldObj = f.host.theWorld;
+        f.handler.seeking = true;
+        editor.worldRendered();
+        f.handler.seeking = false;
+        editor.viewerDrawn();
+        assertFalse(f.player.isActive());
+        f.host.currentScreen = new net.minecraft.client.gui.GuiDownloadTerrain(null);
+        editor.worldRendered();
+        f.host.currentScreen = editor;
+        editor.viewerDrawn();
+        assertFalse(f.player.isActive());
+
+        editor.worldRendered();
+        assertFalse(f.player.isActive());
+        editor.viewerDrawn();
+        assertTrue(f.player.isActive());
+        assertEquals(1500, f.player.getPlaybackPosition());
+        assertFalse(controls.isPreparingPreview());
+        editor.viewerDrawn();
+        assertEquals(1, f.player.registrations);
+        f.player.getFuture().cancel(false);
+    }
+
+    @Test public void stoppingADelayedPreviewDiscardsTheStartCallback() throws Exception {
+        GuiPathing controls = allocate(GuiPathing.class);
+        set(controls, GuiPathing.class, "player", allocate(com.replaymod.pathing.player.RealtimeTimelinePlayer.class));
+        set(controls, GuiPathing.class, "pendingPreview", (Runnable) () -> fail("Cancelled preview started"));
+        controls.stopPreview();
+        assertFalse(controls.isPreparingPreview());
+        controls.previewFrameShown();
+    }
+
     @Test public void stopRewindsTheVideoAndReplayClocksAndAllowsRepeatedPlayback() throws Exception {
         Fixture f=new Fixture();
         CinematicEditor editor=allocate(CinematicEditor.class);
@@ -182,6 +234,8 @@ public class PreviewPlaybackTest {
     }
     private static class Handler extends ReplayHandler {
         ReplaySender sender;
+        boolean seeking;
+        @Override public boolean isEditorSeeking() { return seeking; }
         Handler() throws java.io.IOException { super(null,false); }
         @Override public ReplaySender getReplaySender() { return sender; }
         @Override public void spectateCamera() { }

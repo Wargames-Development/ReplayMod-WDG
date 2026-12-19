@@ -23,7 +23,9 @@ public final class DistantHorizonsReplay {
     private static boolean wasReady;
     private static long stableSince, loadStarted, lastSignature = Long.MIN_VALUE;
     private static int cameraCellX = Integer.MIN_VALUE, cameraCellZ;
+    private static int exportDimension, previewDimension;
     private static long lastPreviewTick;
+    private static double lastPreviewX, lastPreviewZ;
     private static boolean previewTickWarning;
     private DistantHorizonsReplay() { }
     public static boolean available() {
@@ -136,16 +138,32 @@ public final class DistantHorizonsReplay {
     }
     public static boolean isActive() { return active; }
     public static boolean hasSource(int dimension) { return active && sources.containsKey(dimension); }
+    // NTM generates empty chunks in Orbit. A station can be the only geometry,
+    // so requiring a nonempty LOD mesh there can stall an export indefinitely.
+    static boolean recordedChunksOnly(int dimension, String provider, boolean mapped) {
+        return "com.hbm.dim.orbit.WorldProviderOrbit".equals(provider)
+                || (dimension != 0 && !mapped && provider.startsWith("com.hbm.dim."));
+    }
+    static boolean recordedChunksOnly(World world) {
+        int dimension = world.provider.dimensionId;
+        return recordedChunksOnly(dimension, world.provider.getClass().getName(), hasSource(dimension));
+    }
     public static void requireTerrain() {
         if (!available()) return;
         World world = Minecraft.getMinecraft().theWorld;
-        if (!active || world == null || !sources.containsKey(world.provider.dimensionId)) throw new IllegalStateException("Choose this recording's LOD terrain cache in Replay library before exporting. Distant Horizons is installed but the replay has no terrain source for this dimension.");
+        if (!active || world == null || (!sources.containsKey(world.provider.dimensionId) && !recordedChunksOnly(world))) throw new IllegalStateException("Choose this recording's LOD terrain cache in Replay library before exporting. Distant Horizons is installed but the replay has no terrain source for this dimension.");
         protectTerrain();
     }
     public static void beginExport() { wasReady = false; cameraCellX = Integer.MIN_VALUE; lastSignature = Long.MIN_VALUE; stableSince = loadStarted = System.currentTimeMillis(); }
-    public static void tickPreview() {
-        if (!active || System.currentTimeMillis() - lastPreviewTick < 200) return;
-        lastPreviewTick = System.currentTimeMillis();
+    static void tickPreview(int dimension, double x, double z) {
+        long now = System.currentTimeMillis();
+        // A seek or Fly to can cross a whole DH section between two frames.
+        if (!active || (previewDimension == dimension && now - lastPreviewTick < 200 && Math.abs(lastPreviewX - x) < 64
+                && Math.abs(lastPreviewZ - z) < 64)) return;
+        previewDimension = dimension;
+        lastPreviewTick = now;
+        lastPreviewX = x;
+        lastPreviewZ = z;
         try {
             Object world = Class.forName("com.seibel.distanthorizons.core.api.internal.SharedApi").getMethod("tryGetDhClientWorld").invoke(null);
             if (world == null) return;
@@ -163,10 +181,19 @@ public final class DistantHorizonsReplay {
         if (!active) return true;
         try {
             Minecraft mc = Minecraft.getMinecraft();
+            if (mc.theWorld == null || mc.renderViewEntity == null)
+                throw new IllegalStateException("The replay world or camera is unavailable during export.");
+            if (recordedChunksOnly(mc.theWorld)) {
+                cameraCellX = Integer.MIN_VALUE;
+                return true;
+            }
+            int dimension = mc.theWorld.provider.dimensionId;
             int cellX = (int) Math.floor(mc.renderViewEntity.posX / 16), cellZ = (int) Math.floor(mc.renderViewEntity.posZ / 16);
             long now = System.currentTimeMillis();
             boolean first = cameraCellX == Integer.MIN_VALUE;
-            if (first || cellX != cameraCellX || cellZ != cameraCellZ) {
+            if (first || dimension != exportDimension || cellX != cameraCellX || cellZ != cameraCellZ) {
+                exportDimension = dimension;
+                wasReady = false;
                 cameraCellX = cellX; cameraCellZ = cellZ; stableSince = loadStarted = now; lastSignature = Long.MIN_VALUE;
             }
             Object world = Class.forName("com.seibel.distanthorizons.core.api.internal.SharedApi").getMethod("tryGetDhClientWorld").invoke(null);
@@ -205,6 +232,8 @@ public final class DistantHorizonsReplay {
             try { call(injector, "unbind", new Class<?>[]{Class.class, Class.forName("com.seibel.distanthorizons.api.interfaces.override.IDhApiOverrideable")}, saveInterface, override); }
             catch (ReflectiveOperationException error) { com.replaymod.compat.ReplayModCompat.LOGGER.warn("Could not release DH replay override", error); }
         }
+        ReplayTerrainHandoff.reset();
+        lastPreviewTick = 0;
         active = false; override = null; injector = null; sources.clear();
     }
 }

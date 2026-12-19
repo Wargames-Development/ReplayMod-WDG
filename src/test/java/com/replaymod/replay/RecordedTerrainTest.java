@@ -9,6 +9,28 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.*;
 
 public class RecordedTerrainTest {
+    @Test public void forgeHelloAndRespawnKeepIdenticalCoordinatesOnSeparatePlanets() throws Exception {
+        byte[] hello = java.nio.ByteBuffer.allocate(20).put((byte)0x3f).put((byte)6)
+                .put("FML|HS".getBytes("UTF-8")).putShort((short)10)
+                .put((byte)0).put((byte)2).putInt(413015).putInt(0x45465250).array();
+        byte[] orbit = java.nio.ByteBuffer.allocate(5).put((byte)7).putInt(413023).array();
+        byte[] earth = java.nio.ByteBuffer.allocate(5).put((byte)7).putInt(0).array();
+        byte[] chunk = single(5, -3, true, 31, true);
+        RecordedTerrain terrain = read(hello, join(413015), chunk, orbit, chunk, earth, chunk);
+        assertEquals(3, terrain.size());
+        assertEquals(2000, terrain.at(413015, 5, -3).time);
+        assertEquals(4000, terrain.at(413023, 5, -3).time);
+        assertEquals(6000, terrain.at(0, 5, -3).time);
+        assertNull(terrain.at((byte)413015, 5, -3));
+        byte[] snapshot = join(0);
+        snapshot[5] = 2; // WorldSnapshot's adventure-mode join with zero player slots
+        RecordedTerrain legacy = read(hello, snapshot, chunk);
+        assertNotNull(legacy.at(0, 5, -3));
+        assertNull(legacy.at(413015, 5, -3));
+        hello[9] = 12; // Broken lengths cannot supply the dimension.
+        assertNotNull(read(hello, join(-1), chunk).at(-1, 5, -3));
+    }
+
     private byte[] join(int dimension) throws IOException {
         ByteArrayOutputStream b=new ByteArrayOutputStream(); DataOutputStream p=new DataOutputStream(b);
         p.writeByte(1); p.writeInt(123); p.writeByte(0); p.writeByte(dimension); p.writeInt(0); return b.toByteArray();

@@ -42,6 +42,7 @@ public final class StudioAutoShot extends StudioScreen {
     private String observed="",generated="",draftError="";
     private long changedAt;
     private final long initialOutput;
+    private ShotOverview overview;
     public StudioAutoShot(CinematicEditor parent,ReplayHandler replay,long at) {
         this.parent=parent; this.replay=replay; initialOutput=at;
         canvasWidth=1120; canvasHeight=720;
@@ -256,8 +257,12 @@ public final class StudioAutoShot extends StudioScreen {
         label(mounted?"Look yaw":"Focus height",20,476,MUTED); label("Roll start",139,476,MUTED); label("Roll end",258,476,MUTED);
         label(mounted?"Local blocks: side / up / forward":"Follow bearing: 0 front / 180 behind",20,590,MUTED);
         label("Easing changes camera motion.",20,608,MUTED);
-        label(firstPerson?"Set Replay In / Out and duration, then Place & preview.":"Drag numbered points. Top adjusts X/Z; Side adjusts X/Y.",408,canvasHeight-118,TEXT);
-        label(editing!=null?"Apply regenerates this shot, including any manually edited samples.":firstPerson?"Player view follows recorded action; vehicle cockpit uses Mounted.":"Violet: camera path   Mint: target path",408,canvasHeight-98,MUTED);
+        if(!firstPerson) {
+            label("Drag points in Top (X/Z) or Side (X/Y) view.",20,634,TEXT);
+            label("Camera path",20,652,ACCENT);
+            label("Target path",110,652,ACTION);
+        }
+        label(editing!=null?"Apply replaces this shot and its edited samples.":firstPerson?"Set Replay In / Out and duration.":"Click a draft point to select it in the preview.",408,canvasHeight-56,editing!=null?WARNING:MUTED);
         String guidance=target<0?"Fixed point selected: pick a vehicle for a moving shot.":!motion?"Target motion is Off: this shot uses a fixed position.":in.getText().equals(out.getText())?"Replay In = Out: action is frozen. Set action 1x for motion.":mounted?(space==AutomatedShot.Space.WORLD?"Mount frozen at Replay In. Use Vehicle relative to follow.":"Mount follows the full body pose; toggles control view rotation."):space==AutomatedShot.Space.WORLD?"Path anchored at Replay In; aim tracks the moving vehicle.":"Path follows vehicle position and heading; pitch / bank stay independent.";
         label(fontRendererObj.trimStringToWidth(firstPerson?"Choose a recorded player for this point of view.":guidance,canvasWidth-450),408,117,MUTED);
         drawRect(414,166,canvasWidth-36,canvasHeight-214,INSET);
@@ -270,12 +275,17 @@ public final class StudioAutoShot extends StudioScreen {
             drawDiagram(proposal,414,166,canvasWidth-450,canvasHeight-380);
             AutomatedShot.Frame handle=proposal.handles.get(selectedPoint);
             label("Point "+(selectedPoint+1)+" / "+curve.points.size()+"  |  Video "+StudioTime.format(handle.time)+"  |  Height "+num(handle.y),414,canvasHeight-200,TEXT);
-            label(proposal.frames.size()+" samples | "+String.format(Locale.ROOT,"%.3fx action",proposal.speed())+" | Video "+StudioTime.format(proposal.start())+" - "+StudioTime.format(proposal.end()),414,canvasHeight-142,ACCENT);
+            String stats=proposal.frames.size()+" samples  |  "+String.format(Locale.ROOT,"%.3fx action",proposal.speed());
+            label(stats,canvasWidth-36-fontRendererObj.getStringWidth(stats),canvasHeight-200,ACCENT);
         } else {
             String status=loading!=null?"Reading recorded vehicle motion...":draftError.isEmpty()?"Updating draft...":draftError;
             List<String> lines=fontRendererObj.listFormattedStringToWidth(status,canvasWidth-454);
             for(int i=0;i<Math.min(7,lines.size());i++) label(lines.get(i),426,180+i*14,draftError.isEmpty()?MUTED:WARNING);
         }
+        // The editor cannot change while this modal is open. Collapse its generated samples once.
+        if(overview==null) overview=new ShotOverview(ReplayModSimplePathing.instance.getCurrentTimeline(),parent.videoCursor(),editing);
+        overview.layout(canvasWidth,canvasHeight,output.getText(),duration.getText());
+        overview.draw(fontRendererObj,mouseX,mouseY,firstPerson?null:proposal,selectedPoint,!draftError.isEmpty());
         boolean ready=proposal!=null && generated.equals(signature());
         for(Object value:buttonList) {
             GuiButton button=(GuiButton)value;
@@ -322,6 +332,10 @@ public final class StudioAutoShot extends StudioScreen {
         label(caption, x + 9, y - 4, color);
     }
     @Override protected void clicked(int x,int y,int button) {
+        if(button==0 && !firstPerson && overview!=null && proposal!=null && generated.equals(signature())) {
+            int point=overview.pick(proposal,x,y);
+            if(point>=0) { selectedPoint=point; return; }
+        }
         if(firstPerson || button!=0 || diagram==null || proposal==null || !generated.equals(signature()) || !hit(x,y,diagram.left,diagram.top,diagram.width,diagram.height)) return;
         int picked=diagram.pick(proposal,x,y,selectedPoint);
         if(picked<0) return;

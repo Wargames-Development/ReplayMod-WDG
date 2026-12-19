@@ -8,6 +8,12 @@ import org.lwjgl.opengl.GL11;
 public final class TimelineGraphics {
     public static final int RANGE = StudioPalette.PLAYHEAD;
     private TimelineGraphics() { }
+    static void diamond(int x, int y, int radius, int color) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            int half = radius - Math.abs(dy);
+            Gui.drawRect(x - half, y + dy, x + half + 1, y + dy + 1, color);
+        }
+    }
     public static int pixel(long time, long start, long duration, int left, int width) {
         double fraction = (time - (double) start) / Math.max(1, duration);
         return left + (int) Math.round(Math.max(0, Math.min(1, fraction)) * width);

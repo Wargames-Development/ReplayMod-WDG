@@ -54,7 +54,7 @@ public class PlayerOverview extends EventRegistrations implements Extra {
                             }
                         }
                     }
-                    new PlayerOverviewGui(PlayerOverview.this, players).display();
+                    mod.getMinecraft().displayGuiScreen(new PlayerOverviewGui(PlayerOverview.this, players));
                 }
             }
         }, true);

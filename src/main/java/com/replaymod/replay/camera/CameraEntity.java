@@ -187,6 +187,14 @@ public class CameraEntity extends EntityClientPlayerMP {
         // let vehicle mods treat camera input as live pilot/gunner controls.
     }
 
+    /** Vehicle render hooks can swap the view again after the pre-render callback. */
+    public static void restoreFreeView(Minecraft mc) {
+        if (mc.thePlayer instanceof CameraEntity && mc.renderViewEntity != mc.thePlayer
+                && !(((CameraEntity) mc.thePlayer).cameraController instanceof SpectatorCameraController)) {
+            mc.renderViewEntity = mc.thePlayer;
+        }
+    }
+
     /**
      * Re-acquires the stored spectated player after replay restarts/seeks and keeps the
      * camera at their position. This must also be callable from the render path because
@@ -478,7 +486,8 @@ public class CameraEntity extends EntityClientPlayerMP {
         { on(PreRenderHandCallback.EVENT, this::onRenderHand); }
         private boolean onRenderHand() {
             Entity view = mc.renderViewEntity;
-            if (view == CameraEntity.this || !(view instanceof EntityPlayer)) {
+            if (!(cameraController instanceof SpectatorCameraController) || !(view instanceof EntityOtherPlayerMP)
+                    || !view.getUniqueID().equals(ReplayModReplay.instance.getReplayHandler().getSpectatedUUID())) {
                 return true; // cancel hand rendering
             } else {
                 EntityPlayer player = (EntityPlayer) view;

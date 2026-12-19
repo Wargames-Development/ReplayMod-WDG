@@ -9,10 +9,8 @@ import com.replaymod.core.utils.Restrictions;
 import com.replaymod.core.utils.Utils;
 import com.replaymod.core.versions.MCVer;
 import com.replaymod.editor.gui.MarkerProcessor;
-import com.replaymod.recording.ReplayModRecording;
 import com.replaymod.recording.Setting;
 import com.replaymod.recording.gui.GuiSavingReplay;
-import com.replaymod.recording.handler.ConnectionEventHandler;
 import com.replaymod.recording.mixin.SPacketSpawnMobAccessor;
 import com.replaymod.recording.mixin.SPacketSpawnPlayerAccessor;
 import com.replaymod.replaystudio.PacketData;
@@ -48,7 +46,7 @@ import org.apache.logging.log4j.Logger;
 
 import cpw.mods.fml.common.network.internal.FMLProxyPacket;
 
-import java.util.List;
+import java.util.function.Consumer;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -172,7 +170,21 @@ public class PacketListener extends ChannelInboundHandlerAdapter {
         recordingQueue.save(packet);
     }
 
+    private boolean finished;
+    private boolean snapshot;
+
+    public void writeSnapshot(Consumer<Consumer<Packet>> write) {
+        snapshot = true;
+        try {
+            write.accept(this::savePacket);
+        } finally {
+            snapshot = false;
+            initialConnectionDelay = System.currentTimeMillis() - startTime;
+        }
+    }
+
     private void savePacket(Packet packet) {
+        if (finished) return;
         try {
             if(packet instanceof S0CPacketSpawnPlayer) {
                 UUID uuid = ((S0CPacketSpawnPlayer) packet).func_148948_e().getId();
@@ -193,7 +205,7 @@ public class PacketListener extends ChannelInboundHandlerAdapter {
             if (packet instanceof S01PacketJoinGame) {
                 joinGameSeen = true;
             }
-            if (initialConnectionDelay < 0L && joinGameSeen
+            if (!snapshot && initialConnectionDelay < 0L && joinGameSeen
                     && (packet instanceof S21PacketChunkData || packet instanceof S26PacketMapChunkBulk)) {
                 initialConnectionDelay = elapsedSinceConnection;
             }
@@ -240,17 +252,25 @@ public class PacketListener extends ChannelInboundHandlerAdapter {
         }
     }
 
-    @Override
-    public void channelInactive(ChannelHandlerContext ctx) {
-        metaData.setDuration((int) lastSentPacket);
-        saveMetaData();
-
-        core.runLater(() -> {
-            ConnectionEventHandler connectionEventHandler = ReplayModRecording.instance.getConnectionEventHandler();
-            if (connectionEventHandler.getPacketListener() == this) {
-                connectionEventHandler.reset();
+    /** A failed manual start must never publish a partial recording. */
+    public void discard() {
+        finished = true;
+        lodFolders.finish();
+        saveService.submit(() -> {
+            try (ReplayFile file = replayFile) {
+                packetOutputStream.close();
+            } catch (IOException e) {
+                logger.error("Closing incomplete recording", e);
             }
         });
+        saveService.shutdown();
+    }
+
+    public void finish() {
+        if (finished) return;
+        finished = true;
+        metaData.setDuration((int) lastSentPacket);
+        saveMetaData();
 
         GuiSavingReplay guiSavingReplay = new GuiSavingReplay(core);
         new Thread(() -> {

@@ -5,10 +5,22 @@ import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public abstract class MixinStudioWorkspace {
+    // A rewind calls loadWorld twice (unload, then join). Leave collection to the
+    // JVM during that seek instead of requesting two full collections on the render thread.
+    @Redirect(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V",
+            at = @At(value = "INVOKE", target = "Ljava/lang/System;gc()V"), require = 0)
+    private void replayMod$collectOutsideEditorSeek() {
+        com.replaymod.replay.ReplayModReplay mod = com.replaymod.replay.ReplayModReplay.instance;
+        if (mod == null || mod.getReplayHandler() == null || !mod.getReplayHandler().isApplyingEditorSeek()) {
+            System.gc();
+        }
+    }
+
     @Inject(method = "runGameLoop", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/EntityRenderer;updateCameraAndRender(F)V"))
     private void retainFreeCameraMouse(CallbackInfo ci) {
         com.replaymod.replay.ReplayModReplay mod = com.replaymod.replay.ReplayModReplay.instance;

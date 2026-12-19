@@ -94,6 +94,50 @@ public class ReplayShaderClockTest {
         }
     }
 
+    @Test public void installedTerrainRenderersExposeReplayCoverageHooks() throws Exception {
+        String angelica = System.getenv("REPLAYMOD_TEST_ANGELICA"), dh = System.getenv("REPLAYMOD_TEST_DH");
+        assumeNotNull(angelica, dh);
+        try (ZipFile zip = new ZipFile(angelica)) {
+            for (String prefix : new String[]{"", "META-INF/versions/17/"}) {
+                String render = prefix + "org/embeddedt/embeddium/impl/render/";
+                ClassNode renderer = read(zip, render + "terrain/SimpleWorldRenderer.class");
+                method(renderer, "isSectionReady", "(III)Z");
+                method(renderer, "setWorld", "(Ljava/lang/Object;)V");
+                ClassNode tracker = read(zip, render + "chunk/map/ChunkTrackerImpl.class");
+                field(tracker, "requiredNeighborRadius", "I");
+                method(tracker, "<init>", "(I)V");
+                method(tracker, "setRequiredNeighborRadius", "(I)V");
+                ClassNode lod = read(zip, prefix + "net/coderbot/iris/compat/dh/IrisLodRenderProgram.class");
+                method(lod, "tryGetUniformLocation2", "(Ljava/lang/CharSequence;)I");
+                method(lod, "fillUniformData", "(Lorg/joml/Matrix4fc;Lorg/joml/Matrix4fc;IF)V");
+                int matches = 0;
+                for (MethodNode m : lod.methods) if (m.name.equals("createProgram"))
+                    for (AbstractInsnNode i : m.instructions.toArray()) if (i instanceof MethodInsnNode) {
+                        MethodInsnNode call = (MethodInsnNode)i;
+                        if (call.name.equals("patchDHTerrain") && call.owner.equals("net/coderbot/iris/pipeline/transform/TransformPatcher")
+                                && call.desc.equals("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lit/unimi/dsi/fastutil/objects/Object2ObjectMap;Z)Ljava/util/Map;")) matches++;
+                    }
+                assertEquals(1, matches);
+            }
+        }
+        try (ZipFile zip = new ZipFile(dh)) {
+            method(read(zip, "com/seibel/distanthorizons/core/util/RenderUtil.class"), "getNearClipPlaneInBlocks", "()F");
+            ClassNode gl = read(zip, "com/seibel/distanthorizons/common/render/openGl/terrain/GlDhTerrainShaderProgram.class");
+            int matches = 0;
+            for (MethodNode m : gl.methods) if (m.name.equals("fillUniformData")) {
+                boolean clip = false;
+                for (AbstractInsnNode i : m.instructions.toArray()) {
+                    if (i instanceof FieldInsnNode && ((FieldInsnNode)i).name.equals("uClipDistance")) clip = true;
+                    if (clip && i instanceof MethodInsnNode) {
+                        MethodInsnNode call = (MethodInsnNode)i;
+                        if (call.owner.equals(gl.name) && call.name.equals("setUniform") && call.desc.equals("(IF)V")) matches++;
+                    }
+                }
+            }
+            assertEquals(1, matches);
+        }
+    }
+
     @Test public void installedAngelicaTerrainHooksFinishBothMainAndShadowPreparation() throws Exception {
         String file=System.getenv("REPLAYMOD_TEST_ANGELICA"); assumeNotNull(file);
         try (ZipFile zip=new ZipFile(file)) {

@@ -8,10 +8,11 @@ import com.replaymod.core.ReplayMod;
 import com.replaymod.core.mixin.MinecraftAccessor;
 import com.replaymod.core.mixin.TimerAccessor;
 import com.replaymod.core.utils.Restrictions;
-import com.replaymod.replay.camera.CameraEntity;
+import com.replaymod.replay.compat.ForgeJoinDimension;
 import com.replaymod.replay.compat.ForgeReplayPacketBridge;
 import com.replaymod.replaystudio.io.ReplayInputStream;
 import com.replaymod.replaystudio.replay.ReplayFile;
+import cpw.mods.fml.common.network.handshake.NetworkDispatcher;
 import de.johni0702.minecraft.gui.utils.EventRegistrations;
 import de.johni0702.minecraft.gui.versions.callbacks.PreTickCallback;
 import io.netty.buffer.ByteBuf;
@@ -110,8 +111,6 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
             S39PacketPlayerAbilities.class
     );
 
-    private static int TP_DISTANCE_LIMIT = 128;
-
     /**
      * Forge gameplay channels restored during this replay.  Logging only the
      * first packet per channel makes compatibility visible in logs without
@@ -171,6 +170,8 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
      * Whether we're currently reading packets from the login phase.
      */
     private boolean loginPhase = true;
+    private Integer loginDimension;
+    private int currentDimension;
 
     /**
      * Whether we need to restart the current replay. E.g. when jumping backwards in time
@@ -209,7 +210,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
     protected int actualID = -1;
 
     /**
-     * Whether to allow (process) the next player movement packet.
+     * Permit exactly one initial camera pose when Minecraft creates the observer.
      */
     protected boolean allowMovement;
 
@@ -412,6 +413,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
     protected Packet processPacket(Packet p) throws Exception {
         if (p instanceof S02PacketLoginSuccess) {
             loginPhase = false;
+            loginDimension = null;
             return p;
         }
 
@@ -454,6 +456,8 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
         if (p instanceof S3FPacketCustomPayload) {
             S3FPacketCustomPayload packet = (S3FPacketCustomPayload) p;
             String channelName = packet.func_149169_c();
+            Integer override = ForgeJoinDimension.read(packet);
+            if (override != null) loginDimension = override;
             // On 1.14+ there's a dedicated OpenWrittenBookS2CPacket now
             if ("MC|BOpen".equals(channelName)) {
                 return null;
@@ -492,59 +496,55 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
             allowMovement = true;
             actualID = entId;
             entId = -1789435; // Camera entity id should be negative which is an invalid id and can't be used by servers
-            int dimension = packet.func_149194_f();
+            // Forge uses ServerHello for the world, but vanilla assigns the camera's
+            // dimension directly from JoinGame. Give both the same full-width ID.
+            currentDimension = ForgeJoinDimension.resolve(loginDimension, packet.func_149194_f(),
+                    packet.func_149198_e().getID(), packet.func_149193_h());
+            if (loginDimension != null && loginDimension != 0 && loginDimension != currentDimension) {
+                // Forge already consumed ServerHello. Repair the replay channel before
+                // handleJoinGame creates the WorldClient and selects its sky renderer.
+                NetworkDispatcher dispatcher = ctx.channel().attr(NetworkDispatcher.FML_DISPATCHER).get();
+                if (dispatcher != null) dispatcher.setOverrideDimension(currentDimension);
+                LOGGER.info("Corrected stale replay login dimension {} to snapshot dimension {}",
+                        loginDimension, currentDimension);
+            }
+            loginDimension = null;
+            hasWorldLoaded = false;
             EnumDifficulty difficulty = packet.func_149192_g();
             int maxPlayers = packet.func_149193_h();
             WorldType worldType = packet.func_149196_i();
 
-            p = new S01PacketJoinGame(entId, GameType.ADVENTURE, false, dimension,
+            p = new S01PacketJoinGame(entId, GameType.ADVENTURE, false, currentDimension,
                     difficulty, maxPlayers, worldType);
         }
 
         if(p instanceof S07PacketRespawn) {
             S07PacketRespawn respawn = (S07PacketRespawn) p;
+            if (respawn.func_149082_c() != currentDimension) {
+                currentDimension = respawn.func_149082_c();
+                // A seek between Respawn and PlayerPosLook must finish loading the destination.
+                hasWorldLoaded = false;
+            }
             p = new S07PacketRespawn(respawn.func_149082_c(),
                     respawn.func_149081_d(), respawn.func_149080_f(),
                     GameType.ADVENTURE);
             allowMovement = true;
         }
 
-        if(p instanceof S08PacketPlayerPosLook) {
-            final S08PacketPlayerPosLook ppl = (S08PacketPlayerPosLook) p;
-            if(!hasWorldLoaded) hasWorldLoaded = true;
-
-            ReplayMod.instance.runLater(() -> {
-                if (mc.currentScreen instanceof GuiDownloadTerrain) {
-                    mc.displayGuiScreen(null);
-                }
-            });
-
-            if(replayHandler.shouldSuppressCameraMovements()) return null;
-
-            CameraEntity cent = replayHandler.getCameraEntity();
-
-            if(cent != null) {
-                if(!allowMovement && !((Math.abs(cent.posX - ppl.func_148932_c()) > TP_DISTANCE_LIMIT) ||
-                        (Math.abs(cent.posZ - ppl.func_148933_e()) > TP_DISTANCE_LIMIT))) {
-                    return null;
-                } else {
-                    allowMovement = false;
-                }
+        if (p instanceof S08PacketPlayerPosLook) {
+            // Later corrections belong to the recorder (including seat changes and
+            // dismounts), regardless of how far the viewer has flown from them.
+            if (!allowMovement) return null;
+            allowMovement = false;
+            hasWorldLoaded = true;
+            if (replayHandler.shouldSuppressCameraMovements()) {
+                ReplayMod.instance.runLater(() -> {
+                    if (mc.currentScreen instanceof GuiDownloadTerrain) mc.displayGuiScreen(null);
+                });
+                return null;
             }
-
-            new Runnable() {
-                @Override
-                @SuppressWarnings("unchecked")
-                public void run() {
-                    if (mc.theWorld == null || !mc.isCallingFromMinecraftThread()) {
-                        ReplayMod.instance.runLater(this);
-                        return;
-                    }
-
-                    CameraEntity cent = replayHandler.getCameraEntity();
-                    cent.setCameraPosition(ppl.func_148932_c(), ppl.func_148928_d(), ppl.func_148933_e());
-                }
-            }.run();
+            // Vanilla applies the opening pose in packet order and closes the
+            // terrain screen. A separate queued teleport can outlive that world.
         }
 
         if(p instanceof S2BPacketChangeGameState) {
@@ -725,7 +725,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                                 // In case we finished jumping
                                 // We need to check that we aren't planing to restart so we don't accidentally run this
                                 // code before we actually restarted
-                                if (isHurrying() && lastTimeStamp > desiredTimeStamp && !startFromBeginning) {
+                                if (isHurrying() && hasWorldLoaded && lastTimeStamp > desiredTimeStamp && !startFromBeginning) {
                                     desiredTimeStamp = -1;
 
                                     replayHandler.moveCameraToTargetPosition();
@@ -853,7 +853,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
         long started = System.nanoTime();
         try {
             synchronized (this) {
-                if (timestamp < lastTimeStamp && hasWorldLoaded) {
+                if (timestamp < lastTimeStamp) {
                     rewindEditorSeek();
                     // World teardown itself may consume the frame budget.
                     if (System.nanoTime() - started >= budgetNanos) return false;
@@ -864,7 +864,7 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                     if (nextPacket == null) {
                         try { nextPacket = readEditorSeekPacket(); }
                         catch (EOFException end) {
-                            if (!hasWorldLoaded) throw new IOException("The recording ended before its initial world finished loading.");
+                            if (!hasWorldLoaded) throw new IOException("The recording ended before the replay world finished loading.");
                             lastTimeStamp = timestamp; return true;
                         }
                     }
@@ -873,10 +873,10 @@ public class FullReplaySender extends ChannelDuplexHandler implements ReplaySend
                     channelRead(ctx, packet.bytes);
                     // Keep queued vanilla changes ordered with inline Forge handlers.
                     processPackets.run();
-                    // At video/replay zero, initial login packets may arrive a
-                    // little later. Finish that initial world once, in bounded
-                    // slices, instead of repeatedly rewinding an empty world.
-                    lastTimeStamp = hasWorldLoaded ? Math.min(timestamp, packet.timestamp) : packet.timestamp;
+                    // Login and dimension transfers can need packets beyond the requested
+                    // time. Keep the logical cursor at the target while loading so the next
+                    // slice continues, but an earlier request can still rewind out of it.
+                    lastTimeStamp = Math.min(timestamp, packet.timestamp);
                 } while (System.nanoTime() - started < budgetNanos);
                 return false;
             }

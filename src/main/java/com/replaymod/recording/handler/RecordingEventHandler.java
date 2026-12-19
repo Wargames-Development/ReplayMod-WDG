@@ -72,6 +72,13 @@ public class RecordingEventHandler extends EventRegistrations {
             assert player != null;
             packetListener.save(new S0CPacketSpawnPlayer(player));
             lastX = lastY = lastZ = null;
+            // The destination world has a new player entity, even if equipment
+            // references or a rocket's entity ID were reused across the transfer.
+            java.util.Arrays.fill(playerItems, null);
+            rotationYawHeadBefore = null;
+            lastRiding = -1;
+            wasSleeping = false;
+            lodTicks = 0;
         } catch(Exception e) {
             e.printStackTrace();
         }

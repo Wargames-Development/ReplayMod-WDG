@@ -30,6 +30,7 @@ public final class RecordedTerrain {
         RecordedTerrain result=new RecordedTerrain();
         DataInputStream in=new DataInputStream(new BufferedInputStream(stream));
         int dimension=0; boolean joined=false;
+        Integer loginDimension=null;
         while (true) {
             int first=in.read(); if (first<0) break;
             int time=first<<24|in.readUnsignedByte()<<16|in.readUnsignedByte()<<8|in.readUnsignedByte();
@@ -37,7 +38,15 @@ public final class RecordedTerrain {
             if (length<1 || length>64*1024*1024) throw new IOException("Invalid recorded terrain packet length: "+length);
             byte[] p=new byte[length]; in.readFully(p);
             int id=p[0]&255;
-            if (id==1 && length>=10 && length<64) { dimension=p[6]; joined=true; }
+            if (!joined && id==0x3F) {
+                Integer override = ForgeJoinDimension.readFramed(p);
+                if (override != null) loginDimension = override;
+            }
+            if (id==1 && length>=10 && length<64) {
+                dimension=ForgeJoinDimension.resolve(loginDimension,p[6],p[5],p[8]&255);
+                loginDimension=null;
+                joined=true;
+            }
             if (!joined) continue;
             if (id==7 && length>=5) dimension=integer(p,1);
             if (id==0x26 && length>=8) {

@@ -280,6 +280,15 @@ replaymod.gui.replaymodified.warning2=Are you sure you want to replace it?
 
 #Player Overview GUI
 replaymod.gui.playeroverview.visible=Visible
+replaymod.gui.playeroverview.fly=Fly to
+replaymod.gui.playeroverview.firstperson=First person
+replaymod.gui.playeroverview.fly.help=Move three blocks behind this player and keep flying freely.
+replaymod.gui.playeroverview.firstperson.help=Follow this player's view. Press Sneak to return to free flight.
+replaymod.gui.playeroverview.visible.help=Show or hide this player in the replay.
+replaymod.gui.playeroverview.pages=Change pages or use the mouse wheel to scroll.
+replaymod.gui.playeroverview.hint=Fly to moves the free camera. First person follows the player.
+replaymod.gui.playeroverview.missing=This player is no longer in the replay.
+replaymod.gui.playeroverview.empty=No players in view at this time.
 replaymod.gui.playeroverview.hideall=Hide all
 replaymod.gui.playeroverview.showall=Show all
 replaymod.gui.playeroverview.spectate=Spectate Player
@@ -291,7 +300,7 @@ replaymod.gui.settings.title=Replay Mod Settings
 replaymod.gui.settings.default=DEFAULT
 
 replaymod.gui.settings.notifications=Enable Notifications
-replaymod.gui.settings.recordserver=Record Server
+replaymod.gui.settings.recordserver=Record on Server Join
 replaymod.gui.settings.recordsingleplayer=Record Singleplayer
 replaymod.gui.settings.indicator=Recording Indicator
 replaymod.gui.settings.pathpreview=Show Path Preview

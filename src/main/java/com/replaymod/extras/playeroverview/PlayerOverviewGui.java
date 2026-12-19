@@ -1,158 +1,157 @@
 package com.replaymod.extras.playeroverview;
 
-import com.replaymod.core.utils.Utils;
+import com.replaymod.replay.ReplayHandler;
 import com.replaymod.replay.ReplayModReplay;
-import de.johni0702.minecraft.gui.GuiRenderer;
-import de.johni0702.minecraft.gui.RenderInfo;
-import de.johni0702.minecraft.gui.container.GuiClickable;
-import de.johni0702.minecraft.gui.container.GuiContainer;
-import de.johni0702.minecraft.gui.container.GuiPanel;
-import de.johni0702.minecraft.gui.container.GuiScreen;
-import de.johni0702.minecraft.gui.container.GuiVerticalList;
-import de.johni0702.minecraft.gui.element.GuiCheckbox;
-import de.johni0702.minecraft.gui.element.GuiImage;
-import de.johni0702.minecraft.gui.element.GuiLabel;
-import de.johni0702.minecraft.gui.element.GuiTooltip;
-import de.johni0702.minecraft.gui.element.IGuiCheckbox;
-import de.johni0702.minecraft.gui.function.Closeable;
-import de.johni0702.minecraft.gui.layout.CustomLayout;
-import de.johni0702.minecraft.gui.layout.HorizontalLayout;
-import de.johni0702.minecraft.gui.utils.Colors;
-import de.johni0702.minecraft.gui.utils.lwjgl.Dimension;
-import de.johni0702.minecraft.gui.utils.lwjgl.ReadableDimension;
+import com.replaymod.studio.StudioScreen;
+import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.client.gui.GuiButton;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.ResourceLocation;
-
 import net.minecraft.potion.Potion;
+import org.lwjgl.opengl.GL11;
 
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-public class PlayerOverviewGui extends GuiScreen implements Closeable {
-    protected static final int ENTRY_WIDTH = 200;
+import static net.minecraft.client.resources.I18n.format;
 
-    public final GuiPanel contentPanel = new GuiPanel(this).setBackgroundColor(Colors.DARK_TRANSPARENT);
-    public final GuiLabel spectateLabel = new GuiLabel(contentPanel)
-            .setI18nText("replaymod.gui.playeroverview.spectate");
-    public final GuiLabel visibleLabel = new GuiLabel(contentPanel)
-            .setI18nText("replaymod.gui.playeroverview.visible");
-    public final GuiVerticalList playersScrollable = new GuiVerticalList(contentPanel)
-            .setDrawSlider(true).setDrawShadow(true);
-    public final GuiCheckbox saveCheckbox = new GuiCheckbox(contentPanel)
-            .setTooltip(new GuiTooltip().setI18nText("replaymod.gui.playeroverview.remembersettings.description"))
-            .setI18nLabel("replaymod.gui.playeroverview.remembersettings");
-    public final GuiCheckbox checkAll = new GuiCheckbox(contentPanel){
-        @Override
-        public void onClick() {
-            playersScrollable.invokeAll(IGuiCheckbox.class, e -> e.setChecked(true));
-        }
-    }.setLabel("").setChecked(true).setTooltip(new GuiTooltip().setI18nText("replaymod.gui.playeroverview.showall"));
-    public final GuiCheckbox uncheckAll = new GuiCheckbox(contentPanel){
-        @Override
-        public void onClick() {
-            playersScrollable.invokeAll(IGuiCheckbox.class, e -> e.setChecked(false));
-        }
-    }.setLabel("").setChecked(false).setTooltip(new GuiTooltip().setI18nText("replaymod.gui.playeroverview.hideall"));
-
-    {
-        setBackground(Background.NONE);
-        setTitle(new GuiLabel().setI18nText("replaymod.input.playeroverview"));
-        setLayout(new CustomLayout<GuiScreen>() {
-            @Override
-            protected void layout(GuiScreen container, int width, int height) {
-                size(contentPanel, ENTRY_WIDTH + 30, height - 40);
-                pos(contentPanel, width / 2 - width(contentPanel) / 2, 20);
-            }
-        });
-        contentPanel.setLayout(new CustomLayout<GuiPanel>() {
-            @Override
-            protected void layout(GuiPanel container, int width, int height) {
-                pos(spectateLabel, 10, 10);
-                pos(visibleLabel, width - 10 - width(visibleLabel), 10);
-                pos(playersScrollable, 10, y(spectateLabel) + height(spectateLabel) + 5);
-                size(playersScrollable, width - 10 - 5, height - 15 - height(saveCheckbox) - y(playersScrollable));
-                pos(saveCheckbox, 10, height - 10 - height(saveCheckbox));
-                pos(uncheckAll, width - width(uncheckAll) - 8, height - height(uncheckAll) - 10);
-                pos(checkAll, x(uncheckAll) - 3 - width(checkAll), y(uncheckAll));
-            }
-        });
-    }
-
+public class PlayerOverviewGui extends StudioScreen {
+    private static final String KEY = "replaymod.gui.playeroverview.";
+    private static final int WIDTH = 462, ROW = 28, PAGE = 10;
+    private static final int REMEMBER = 0, SHOW = 1, HIDE = 2, BACK = 3, NEXT = 4, DONE = 5;
+    private static final int FIRST_ROW = 10, FLY = 0, FOLLOW = 1, VISIBLE = 2, ACTIONS = 3;
     private final PlayerOverview extra;
+    private final ReplayHandler replay;
+    private final List<EntityPlayer> players;
+    private int start, left, top, bottom;
 
-    public PlayerOverviewGui(final PlayerOverview extra, List<EntityPlayer> players) {
+    public PlayerOverviewGui(PlayerOverview extra, List<EntityPlayer> players) {
         this.extra = extra;
+        this.players = players;
+        replay = ReplayModReplay.instance.getReplayHandler();
+        players.sort(Comparator.comparing(PlayerOverviewGui::isSpectator)
+                .thenComparing(EntityPlayer::getDisplayName, String.CASE_INSENSITIVE_ORDER));
+        replay.getOverlay().setVisible(false);
+        canvasWidth = 720;
+        canvasHeight = 422;
+    }
 
-        Collections.sort(players, new PlayerComparator()); // Sort by name, spectators last
-        for (final EntityPlayer p : players) {
-            final ResourceLocation texture = Utils.getResourceLocationForPlayerUUID(p.getUniqueID());
-            final GuiClickable panel = new GuiClickable().setLayout(new HorizontalLayout().setSpacing(2)).addElements(
-                    new HorizontalLayout.Data(0.5), new GuiImage() {
-                        @Override
-                        public void draw(GuiRenderer renderer, ReadableDimension size, RenderInfo renderInfo) {
-                            renderer.bindTexture(texture);
-                            renderer.drawTexturedRect(0, 0, 8, 8, 16, 16, 8, 8, 64, 64);
-                            {
-                                renderer.drawTexturedRect(0, 0, 40, 8, size.getWidth(), size.getHeight(), 8, 8, 64, 64);
-                            }
-                        }
-                    }.setSize(16, 16),
-                    new GuiLabel().setText(
-                            p.getDisplayName()
-                    ).setColor(isSpectator(p) ? Colors.DKGREY : Colors.WHITE)
-            ).onClick(new Runnable() {
-                @Override
-                public void run() {
-                    ReplayModReplay.instance.getReplayHandler().spectateEntity(p);
-                }
-            });
-            final GuiCheckbox checkbox = new GuiCheckbox() {
-                @Override
-                public GuiCheckbox setChecked(boolean checked) {
-                    extra.setHidden(p.getUniqueID(), !checked);
-                    return super.setChecked(checked);
-                }
-            }.setChecked(!extra.isHidden(p.getUniqueID()));
-            new GuiPanel(playersScrollable.getListPanel()).setLayout(new CustomLayout<GuiPanel>() {
-                @Override
-                protected void layout(GuiPanel container, int width, int height) {
-                    pos(panel, 5, 0);
-                    pos(checkbox, width - width(checkbox) - 5, height / 2 - height(checkbox) / 2);
-                }
+    private int end() {
+        return Math.min(players.size(), start + PAGE);
+    }
 
-                @Override
-                public ReadableDimension calcMinSize(GuiContainer<?> container) {
-                    return new Dimension(ENTRY_WIDTH, panel.getMinSize().getHeight());
-                }
-            }).addElements(null, panel, checkbox);
+    @Override protected void build() {
+        buttonList.clear();
+        left = (canvasWidth - WIDTH) / 2;
+        top = (canvasHeight - 140 - ROW * Math.max(3, Math.min(PAGE, players.size()))) / 2;
+        bottom = canvasHeight - top;
+        for (int i = start; i < end(); i++) {
+            int id = FIRST_ROW + (i - start) * ACTIONS;
+            int y = top + 69 + (i - start) * ROW;
+            EntityPlayer player = players.get(i);
+            styledButton(id + FLY, left + 213, y, 72, format(KEY + "fly")).highlight(true);
+            button(id + FOLLOW, left + 291, y, 98, format(KEY + "firstperson"))
+                    .enabled = player instanceof EntityOtherPlayerMP;
+            checkBox(id + VISIBLE, left + 414, y, 24, "", !extra.isHidden(player.getUniqueID()));
         }
-        saveCheckbox.setChecked(extra.isSavingEnabled()).onClick(new Runnable() {
-            @Override
-            public void run() {
-                extra.setSavingEnabled(saveCheckbox.isChecked());
+        checkBox(REMEMBER, left + 12, bottom - 63, 230, format(KEY + "remembersettings"), extra.isSavingEnabled());
+        button(SHOW, left + 291, bottom - 63, 76, format(KEY + "showall"));
+        button(HIDE, left + 373, bottom - 63, 76, format(KEY + "hideall"));
+        if (players.size() > PAGE) {
+            button(BACK, left + 12, bottom - 32, 28, "<").enabled = start > 0;
+            button(NEXT, left + 138, bottom - 32, 28, ">").enabled = end() < players.size();
+        }
+        button(DONE, left + 373, bottom - 32, 76, format("gui.done"));
+    }
+
+    @Override protected void drawContent(int x, int y, float partialTicks) {
+        panel(left, top, WIDTH, bottom - top, format("replaymod.input.playeroverview"));
+        label(format(KEY + "hint"), left + 12, top + 36, MUTED);
+        label(format(KEY + "visible"), left + 401, top + 54, MUTED);
+        if (players.isEmpty()) label(format(KEY + "empty"), left + 12, top + 75, MUTED);
+        for (int i = start; i < end(); i++) {
+            EntityPlayer player = players.get(i);
+            int line = top + 65 + (i - start) * ROW;
+            row(left + 8, line, WIDTH - 16, ROW, i, player == mc.renderViewEntity,
+                    hit(x, y, left + 8, line, WIDTH - 16, ROW));
+            if (player instanceof EntityOtherPlayerMP) {
+                GL11.glColor4f(1, 1, 1, 1);
+                mc.renderEngine.bindTexture(((EntityOtherPlayerMP) player).getLocationSkin());
+                drawScaledCustomSizeModalRect(left + 14, line + 6, 8, 8, 8, 8, 16, 16, 64, 64);
+                drawScaledCustomSizeModalRect(left + 14, line + 6, 40, 8, 8, 8, 16, 16, 64, 64);
             }
-        });
-
-        ReplayModReplay.instance.getReplayHandler().getOverlay().setVisible(false);
-    }
-
-    @Override
-    public void close() {
-        ReplayModReplay.instance.getReplayHandler().getOverlay().setVisible(true);
-        extra.saveHiddenPlayers();
-    }
-
-    private static boolean isSpectator(EntityPlayer e) {
-        return e.isInvisible() && e.getActivePotionEffect(Potion.invisibility) == null;
-    }
-
-    private static final class PlayerComparator implements Comparator<EntityPlayer> {
-        @Override
-        public int compare(EntityPlayer o1, EntityPlayer o2) {
-            if (isSpectator(o1) && !isSpectator(o2)) return 1;
-            if (isSpectator(o2) && !isSpectator(o1)) return -1;
-            return o1.getDisplayName().compareToIgnoreCase(o2.getDisplayName());
+            label(fontRendererObj.trimStringToWidth(player.getDisplayName(), 168), left + 37, line + 10,
+                    isSpectator(player) ? MUTED : TEXT);
         }
+        if (players.size() > PAGE) {
+            label((start + 1) + " - " + end() + " / " + players.size(), left + 48, bottom - 26, MUTED);
+        }
+    }
+
+    @Override protected void scrolled(int x, int y, int amount) {
+        if (hit(x, y, left, top, WIDTH, bottom - top)) {
+            if (amount > 0 && start > 0) start--;
+            if (amount < 0 && end() < players.size()) start++;
+            build();
+        }
+    }
+
+    @Override protected String buttonHelp(GuiButton button) {
+        if (button.id < FIRST_ROW) {
+            if (button.id == REMEMBER) return format(KEY + "remembersettings.description");
+            if (button.id == BACK || button.id == NEXT) return format(KEY + "pages");
+            return button.displayString;
+        }
+        int index = start + (button.id - FIRST_ROW) / ACTIONS;
+        String name = players.get(index).getDisplayName();
+        switch ((button.id - FIRST_ROW) % ACTIONS) {
+            case FLY: return name + "\n" + format(KEY + "fly.help");
+            case FOLLOW: return name + "\n" + format(KEY + "firstperson.help");
+            default: return name + "\n" + format(KEY + "visible.help");
+        }
+    }
+
+    @Override protected void activate(int id) {
+        switch (id) {
+            case DONE: escape(); return;
+            case BACK: start = Math.max(0, start - PAGE); break;
+            case NEXT: start += PAGE; break;
+            case REMEMBER: extra.setSavingEnabled(!extra.isSavingEnabled()); break;
+            case SHOW:
+            case HIDE:
+                for (EntityPlayer player : players) extra.setHidden(player.getUniqueID(), id == HIDE);
+                break;
+            default:
+                int index = start + (id - FIRST_ROW) / ACTIONS;
+                int action = (id - FIRST_ROW) % ACTIONS;
+                EntityPlayer player = players.get(index);
+                if (action == VISIBLE) {
+                    extra.setHidden(player.getUniqueID(), !extra.isHidden(player.getUniqueID()));
+                    break;
+                }
+                // Playback can replace the entity while this screen is open.
+                EntityPlayer live = mc.theWorld.getPlayerEntityByUUID(player.getUniqueID());
+                if (live == null || (action == FOLLOW && !(live instanceof EntityOtherPlayerMP))) {
+                    message = format(KEY + "missing");
+                    return;
+                }
+                mc.gameSettings.thirdPersonView = 0;
+                if (action == FLY) replay.flyToPlayer(live);
+                else replay.spectateEntity(live);
+                escape();
+                return;
+        }
+        build();
+    }
+
+    @Override public void onGuiClosed() {
+        super.onGuiClosed();
+        if (ReplayModReplay.instance.getReplayHandler() == replay) {
+            replay.getOverlay().setVisible(true);
+            extra.saveHiddenPlayers();
+        }
+    }
+
+    private static boolean isSpectator(EntityPlayer player) {
+        return player.isInvisible() && player.getActivePotionEffect(Potion.invisibility) == null;
     }
 }

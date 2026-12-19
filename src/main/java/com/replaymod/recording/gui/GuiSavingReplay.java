@@ -12,7 +12,7 @@ import de.johni0702.minecraft.gui.container.GuiPanel;
 import de.johni0702.minecraft.gui.container.GuiScreen;
 import de.johni0702.minecraft.gui.container.VanillaGuiScreen;
 import de.johni0702.minecraft.gui.element.GuiButton;
-import de.johni0702.minecraft.gui.element.GuiLabel;
+import com.replaymod.studio.StudioSaveProgress;
 import de.johni0702.minecraft.gui.element.GuiTextField;
 import de.johni0702.minecraft.gui.element.GuiTooltip;
 import de.johni0702.minecraft.gui.element.advanced.GuiProgressBar;
@@ -42,16 +42,11 @@ public class GuiSavingReplay {
     private static final Minecraft mc = getMinecraft();
     private static final Logger logger = LogManager.getLogger();
 
-    private final GuiLabel label = new GuiLabel()
-            .setI18nText("replaymod.gui.replaysaving.title")
-            .setColor(Colors.WHITE);
-
-    private final GuiProgressBar progressBar = new GuiProgressBar()
-            .setHeight(14);
+    private final GuiProgressBar progressBar = new StudioSaveProgress();
 
     private final GuiPanel panel = new GuiPanel()
             .setLayout(new VerticalLayout().setSpacing(2))
-            .addElements(new VerticalLayout.Data(0.5), label, progressBar);
+            .addElements(new VerticalLayout.Data(0.5), progressBar);
 
     private final ReplayMod core;
     private final List<Runnable> apply = new ArrayList<>();
@@ -61,7 +56,7 @@ public class GuiSavingReplay {
     }
 
     public void open() {
-        core.getBackgroundProcesses().addProcess(panel);
+        core.getBackgroundProcesses().addProcess(panel, false);
     }
 
     public void close() {

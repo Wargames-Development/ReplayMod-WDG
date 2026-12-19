@@ -47,7 +47,23 @@ choice. Some real caches are under a server folder named NULL; that name alone
 does not mean they are empty. The cache world ID, dimension, size and modification
 date are displayed. The empty REPLAY and synthetic ReplayModReplay caches are not
 offered as real-world sources. Opening an unmapped recording through the library
-opens the chooser. A missing mapping blocks export while DH is installed.
+opens the chooser. A missing mapping normally blocks export while DH is installed.
+
+### NTM Space dimensions
+
+Start a recording on a planet or in Orbit, or travel between dimensions while
+recording. ReplayMod saves the current world's full Forge dimension ID when
+starting a new recording after travel. Playback and terrain recovery use Forge's
+login ID and subsequent respawn packets. Keep NTM Space installed with the same
+dimension IDs used when recording. An older recording that saved the previous
+planet's login ID and only one byte of the actual ID may open in the wrong world.
+
+For a space recording without a DH mapping, choose **Open without linking a
+cache (NTM Space)** in the terrain source chooser. Unmapped NTM planets use the
+recorded chunks, so distant terrain outside their coverage can be missing.
+Mapped planets still use their own cache. Orbit can be entirely empty away from
+a station, so export does not wait for distant terrain there. Earth keeps the
+usual cache requirement.
 
 The optional API save-structure override points DH to the chosen cache. Replay
 chunks do not replace its terrain: client chunk update taps are suppressed and
@@ -63,6 +79,22 @@ the current world. Progress/cancel controls stay responsive. A two-minute load
 timeout stops the export with a useful error rather than accepting an empty
 LOD view. Only terrain already present in the chosen cache can be rendered;
 historic distant block changes are not reconstructed from the locator.
+
+### Flying beyond recorded terrain
+
+Free flight and the Studio viewer share the same terrain transition. The replay
+checks nearby chunks at the camera position and, with Angelica, checks whether
+their surface meshes are ready. Recorded edge chunks can draw even if their
+neighbors were never recorded. The LOD fade finishes before the first gap,
+including when the camera flies outside the recording's entire chunk area.
+Moving the camera while paused still updates the DH render tree.
+
+This works with the stock DH terrain shader and the BountifulStars terrain
+and water fades used by WDG. ReplayMod adjusts the latter in memory and
+leaves the shader pack, live settings and terrain database unchanged. Other
+packs may implement their own distance cuts. A missing cache tile or a tile
+still loading after a large jump can leave terrain unavailable. Choose the
+recording's original cache in the Replay library for the best coverage.
 
 ## Validation
 
